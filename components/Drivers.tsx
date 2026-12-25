@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Plus, Search, Pencil, Archive, RotateCcw, Users } from 'lucide-react';
+import { sayError } from '@/lib/language';
 import { useDrivers, type Driver } from '@/lib/db';
 
 type Vehicle = { id: string | number; plate: string };
@@ -83,7 +84,7 @@ export default function Drivers({ vehicles, lang }: { vehicles: Vehicle[]; lang:
   return <>
     <div className="page-heading">
       <div>
-        <div className="eyebrow">FLEET PERSONNEL</div>
+        <div className="eyebrow">{sq ? 'PERSONELI I FLOTËS' : 'FLEET PERSONNEL'}</div>
         <h1>{sq ? 'Shoferët' : 'Drivers'}</h1>
         <p>{sq ? 'Regjistri qendror i shoferëve dhe dokumentacionit të tyre.' : 'Central register of drivers and their documentation.'}</p>
       </div>
@@ -93,7 +94,7 @@ export default function Drivers({ vehicles, lang }: { vehicles: Vehicle[]; lang:
     </div>
 
     {(message || error) && <div className="notice">
-      <span>{message || error}</span>
+      <span>{sayError(message || error, lang)}</span>
       <button onClick={() => setMessage('')}>×</button>
     </div>}
 
@@ -151,7 +152,7 @@ export default function Drivers({ vehicles, lang }: { vehicles: Vehicle[]; lang:
     {draft && <div className="modal-backdrop" onClick={() => setDraft(null)}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-head">
-          <div><div className="eyebrow">FLEET PERSONNEL</div>
+          <div><div className="eyebrow">{sq ? 'PERSONELI I FLOTËS' : 'FLEET PERSONNEL'}</div>
             <h2>{draft.id ? (sq ? 'Ndrysho shoferin' : 'Edit driver') : (sq ? 'Regjistro shofer' : 'Register driver')}</h2>
           </div>
           <button className="icon-btn" onClick={() => setDraft(null)}>×</button>
@@ -199,7 +200,7 @@ export default function Drivers({ vehicles, lang }: { vehicles: Vehicle[]; lang:
           </label>
         </div>
 
-        {message && <p style={{ color: '#d49b72' }}>{message}</p>}
+        {message && <p style={{ color: '#d49b72' }}>{sayError(message, lang)}</p>}
         <div className="modal-actions">
           <button className="secondary-btn" onClick={() => setDraft(null)}>{sq ? 'Anulo' : 'Cancel'}</button>
           <button className="primary-btn" onClick={save} disabled={saving}>{saving ? (sq ? 'Duke ruajtur...' : 'Saving...') : (sq ? 'Ruaj shoferin' : 'Save driver')}</button>

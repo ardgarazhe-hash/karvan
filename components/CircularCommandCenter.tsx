@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useState } from 'react';
+import LanguageSelect from '@/components/LanguageSelect';
 
 import {
   Truck, CalendarDays, ClipboardCheck, Wrench,
@@ -18,17 +19,17 @@ type Zone = {
   position: string;
 };
 
-const operations: Zone[] = [
-  { id: 'fleet', label: 'FLOTA', subtitle: 'Automjetet', section: 'vehicles', icon: Truck, detail: 'Kartelat teknike, statuset, dokumentet dhe historiku i flotës.', position: 'top' },
-  { id: 'visits', label: 'VIZITAT', subtitle: 'Kalendari i servisit', section: 'maintenance', icon: CalendarDays, detail: 'Rezervimet, pranimi i automjeteve dhe vizitat e planifikuara.', position: 'right' },
-  { id: 'inspection', label: 'INSPEKTIMI', subtitle: 'Kontrollet teknike', section: 'inspections', icon: ClipboardCheck, detail: 'Inspektimet, defektet dhe raportet e kontrollit teknik.', position: 'bottom' },
-  { id: 'workshop', label: 'PUNISHTJA', subtitle: 'Urdhrat e punës', section: 'workOrders', icon: Wrench, detail: 'Ndërhyrjet, riparimet dhe puna e caktuar për teknikët.', position: 'left' }
+const operations = (sq: boolean): Zone[] => [
+  { id: 'fleet', label: sq ? 'FLOTA' : 'FLEET', subtitle: sq ? 'Automjetet' : 'Vehicles', section: 'vehicles', icon: Truck, detail: sq ? 'Kartelat teknike, statuset, dokumentet dhe historiku i flotës.' : 'Technical records, statuses, documents and fleet history.', position: 'top' },
+  { id: 'visits', label: sq ? 'VIZITAT' : 'VISITS', subtitle: sq ? 'Kalendari i servisit' : 'Service calendar', section: 'maintenance', icon: CalendarDays, detail: sq ? 'Rezervimet, pranimi i automjeteve dhe vizitat e planifikuara.' : 'Bookings, vehicle intake and scheduled visits.', position: 'right' },
+  { id: 'inspection', label: sq ? 'INSPEKTIMI' : 'INSPECTION', subtitle: sq ? 'Kontrollet teknike' : 'Technical checks', section: 'inspections', icon: ClipboardCheck, detail: sq ? 'Inspektimet, defektet dhe raportet e kontrollit teknik.' : 'Inspections, defects and technical inspection reports.', position: 'bottom' },
+  { id: 'workshop', label: sq ? 'PUNISHTJA' : 'WORKSHOP', subtitle: sq ? 'Urdhrat e punës' : 'Work orders', section: 'workOrders', icon: Wrench, detail: sq ? 'Ndërhyrjet, riparimet dhe puna e caktuar për teknikët.' : 'Interventions, repairs and work assigned to technicians.', position: 'left' }
 ];
 
-const intelligence: Zone[] = [
-  { id: 'reports', label: 'RAPORTET', subtitle: 'Dokumentimi', section: 'reports', icon: FileText, detail: 'Raportet e drejtuesve, klientëve dhe historiku i dokumentuar.', position: 'top' },
-  { id: 'people', label: 'PERSONELI', subtitle: 'Klientë dhe staf', section: 'customers', icon: Users, detail: 'Klientët, drejtuesit, teknikët dhe përgjegjësit e flotës.', position: 'right' },
-  { id: 'analytics', label: 'ANALITIKA', subtitle: 'Performanca', section: 'reports', icon: ChartNoAxesCombined, detail: 'Treguesit operacionalë dhe performanca e flotës.', position: 'left' }
+const intelligence = (sq: boolean): Zone[] => [
+  { id: 'reports', label: sq ? 'RAPORTET' : 'REPORTS', subtitle: sq ? 'Dokumentimi' : 'Documentation', section: 'reports', icon: FileText, detail: sq ? 'Raportet e shoferëve, klientëve dhe historiku i dokumentuar.' : 'Driver and customer reports and documented history.', position: 'top' },
+  { id: 'people', label: sq ? 'PERSONELI' : 'PEOPLE', subtitle: sq ? 'Klientë dhe staf' : 'Customers and staff', section: 'customers', icon: Users, detail: sq ? 'Klientët, shoferët, teknikët dhe përgjegjësit e flotës.' : 'Customers, drivers, technicians and fleet managers.', position: 'right' },
+  { id: 'analytics', label: sq ? 'ANALITIKA' : 'ANALYTICS', subtitle: sq ? 'Performanca' : 'Performance', section: 'reports', icon: ChartNoAxesCombined, detail: sq ? 'Treguesit operacionalë dhe performanca e flotës.' : 'Operational indicators and fleet performance.', position: 'left' }
 ];
 
 function OrbitRing({
@@ -45,7 +46,8 @@ function OrbitRing({
   variant: 'operations' | 'intelligence';
 }) {
   const sq = lang === 'sq';
-  const [selectedZone, setSelectedZone] = useState<Zone | null>(null);
+  const [picked, setSelectedZone] = useState<Zone | null>(null);
+  const selectedZone = zones.find(zone => zone.id === picked?.id);
   const [coreExpanded, setCoreExpanded] = useState(false);
 
   return (
@@ -71,7 +73,7 @@ function OrbitRing({
             className="orbit-core-toggle"
             onClick={() => setCoreExpanded(value => !value)}
             aria-expanded={coreExpanded}
-            aria-label={coreExpanded ? 'Collapse command center' : 'Expand command center'}
+            aria-label={coreExpanded ? (sq ? 'Mbyll qendrën e kontrollit' : 'Collapse command center') : (sq ? 'Hap qendrën e kontrollit' : 'Expand command center')}
           >
             <div className="orbit-core-glow" />
             <div className="orbit-core-mark">K</div>
@@ -118,7 +120,7 @@ function OrbitRing({
                     <FileText size={15} /><span>{sq ? 'RAPORTET' : 'REPORTS'}</span>
                   </button>
                   <button type="button" onClick={() => onNavigate('drivers')}>
-                    <Users size={15} /><span>{sq ? 'DREJTUESIT' : 'DRIVERS'}</span>
+                    <Users size={15} /><span>{sq ? 'SHOFERËT' : 'DRIVERS'}</span>
                   </button>
                   <button type="button" onClick={() => onNavigate('diagnostics')}>
                     <ShieldAlert size={15} /><span>{sq ? 'DIAGNOSTIKA' : 'DIAGNOSTICS'}</span>
@@ -155,7 +157,7 @@ function OrbitRing({
           <button
             type="button"
             className="orbit-detail-backdrop"
-            aria-label="Close module details"
+            aria-label={sq ? 'Mbyll detajet e modulit' : 'Close module details'}
             onClick={() => setSelectedZone(null)}
           />
         )}        {selectedZone && (
@@ -164,18 +166,18 @@ function OrbitRing({
               type="button"
               className="orbit-detail-close"
               onClick={() => setSelectedZone(null)}
-              aria-label="Close"
+              aria-label={sq ? 'Mbyll' : 'Close'}
             >
               <X size={20} />
             </button>
             <span className="orbit-detail-eyebrow">
-              {variant === 'operations' ? 'OPERATIONS SYSTEM' : 'INTELLIGENCE SYSTEM'}
+              {variant === 'operations' ? (sq ? 'SISTEMI I OPERACIONEVE' : 'OPERATIONS SYSTEM') : (sq ? 'SISTEMI I INTELIGJENCËS' : 'INTELLIGENCE SYSTEM')}
             </span>
             <h3>{selectedZone.label}</h3>
             <p className="orbit-detail-subtitle">{selectedZone.subtitle}</p>
             <p className="orbit-detail-description">{selectedZone.detail}</p>
             <div className="orbit-detail-stats">
-              <div><b>{String(total).padStart(2, '0')}</b><span>{sq ? 'TOTAL' : 'TOTAL'}</span></div>
+              <div><b>{String(total).padStart(2, '0')}</b><span>{sq ? 'GJITHSEJ' : 'TOTAL'}</span></div>
               <div><b>{String(primary).padStart(2, '0')}</b><span>{sq ? 'AKTIVE' : 'ACTIVE'}</span></div>
               <div><b>{String(secondary).padStart(2, '0')}</b><span>{sq ? 'NË VËMENDJE' : 'DUE'}</span></div>
             </div>
@@ -229,10 +231,12 @@ export default function CircularCommandCenter({
       <header className="dual-orbit-header">
         <div className="dual-brand">
           <div className="dual-brand-mark">K</div>
-          <div><b>KARVAN</b><span>FLEET CONTROL / 01</span></div>
+          <div><b>KARVAN</b><span>{sq ? 'KONTROLLI I FLOTËS' : 'FLEET CONTROL'} / 01</span></div>
         </div>
         <div className="dual-header-status"><i /> {sq ? 'QENDRA E KONTROLLIT' : 'COMMAND ENVIRONMENT'}</div>
-        <div className="dual-header-date">{sq ? 'SISTEM I INTEGRUAR' : 'INTEGRATED SYSTEM'}</div>
+        <div className="dual-header-date" style={{ display: 'flex', alignItems: 'center', gap: 14, whiteSpace: 'nowrap' }}>{sq ? 'SISTEM I INTEGRUAR' : 'INTEGRATED SYSTEM'}
+          <LanguageSelect />
+        </div>
       </header>
 
       <div className="dual-orbit-title">
@@ -245,7 +249,7 @@ export default function CircularCommandCenter({
         <OrbitRing
           title={sq ? 'OPERACIONET' : 'OPERATIONS'}
           subtitle={sq ? 'Menaxhimi i përditshëm i flotës' : 'Daily fleet operations'}
-          zones={operations}
+          zones={operations(sq)}
           total={total}
           primary={operational}
           secondary={due}
@@ -262,7 +266,7 @@ export default function CircularCommandCenter({
         <OrbitRing
           title={sq ? 'INTELIGJENCA' : 'INTELLIGENCE'}
           subtitle={sq ? 'Të dhëna dhe performancë' : 'Data and performance'}
-          zones={intelligence}
+          zones={intelligence(sq)}
           total={orders}
           primary={attention}
           secondary={due}
@@ -282,7 +286,7 @@ export default function CircularCommandCenter({
           <button type="button" className="orbit-add-button" onClick={onAddVehicle}><Plus size={15} /> {sq ? 'AUTOMJET I RI' : 'ADD VEHICLE'}</button>
           <button type="button" className="orbit-classic-button" onClick={onClassicView}>{sq ? 'PAMJA KLASIKE' : 'CLASSIC VIEW'} <ArrowUpRight size={13} /></button>
         </div>
-        <span className="dual-footer-version">KARVAN SYSTEMS · 2026</span>
+        <span className="dual-footer-version">{sq ? 'SISTEMET KARVAN' : 'KARVAN SYSTEMS'} · 2026</span>
       </footer>
     </main>
   );

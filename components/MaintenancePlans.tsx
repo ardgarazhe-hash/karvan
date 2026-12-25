@@ -1,6 +1,7 @@
 ﻿'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { numberLocale, sayError } from '@/lib/language';
 
 type Vehicle = { id: string | number; plate: string };
 type HistoryDue = { id: string; vehicle_id: string; title: string; description: string | null; performed_at: string | null; odometer: number | null; next_due: string };
@@ -168,7 +169,7 @@ export default function MaintenancePlans({ vehicles, lang }: { vehicles: Vehicle
       <h2>{sq ? 'Planet preventive të servisit' : 'Preventive maintenance plans'}</h2>
       <button className="primary-btn" onClick={openNew}>{sq ? 'Shto plan' : 'Add plan'}</button>
     </div>
-    {error && <p style={{ color: '#e05252', padding: 12 }}>{error}</p>}
+    {error && <p style={{ color: '#e05252', padding: 12 }}>{sayError(error, lang)}</p>}
     {loading ? <p style={{ padding: 16 }}>{sq ? 'Duke ngarkuar...' : 'Loading...'}</p> :
       <div className="table-wrap"><table>
         <thead><tr>
@@ -182,9 +183,9 @@ export default function MaintenancePlans({ vehicles, lang }: { vehicles: Vehicle
         <tbody>{(plans.length + historyPlans.length) ? [...plans, ...historyPlans].map(p => <tr key={p.id}>
           <td>{vehicleName(p.vehicle_id)}</td>
           <td><b>{p.name}</b><br/><small>{p.description}</small>{'source' in p && <><br/><small style={{color:'#d6a45d'}}>{sq ? 'Nga historiku' : 'From history'}</small></>}</td>
-          <td>{[p.interval_km ? `${p.interval_km.toLocaleString()} km` : '', p.interval_days ? `${Math.round(p.interval_days / 30)} ${sq ? 'muaj' : 'months'}` : ''].filter(Boolean).join(' / ')}</td>
-          <td>{p.last_done_km ? `${p.last_done_km.toLocaleString()} km` : '-'}<br/>{p.last_done_at || ''}</td>
-          <td>{p.next_due_km ? `${p.next_due_km.toLocaleString()} km` : '-'}<br/>{p.next_due_at || ''}</td>
+          <td>{[p.interval_km ? `${p.interval_km.toLocaleString(numberLocale(lang))} km` : '', p.interval_days ? `${Math.round(p.interval_days / 30)} ${sq ? 'muaj' : 'months'}` : ''].filter(Boolean).join(' / ')}</td>
+          <td>{p.last_done_km ? `${p.last_done_km.toLocaleString(numberLocale(lang))} km` : '-'}<br/>{p.last_done_at || ''}</td>
+          <td>{p.next_due_km ? `${p.next_due_km.toLocaleString(numberLocale(lang))} km` : '-'}<br/>{p.next_due_at || ''}</td>
           <td><b style={{ color: planStatus(p).color }}>{planStatus(p).label}</b></td>
           <td>{'source' in p ? <small>-</small> : <><button className="text-btn" onClick={() => edit(p)}>{sq ? 'Ndrysho' : 'Edit'}</button>
             <button className="text-btn" onClick={() => remove(p.id)}>{sq ? 'Fshi' : 'Delete'}</button></>}</td>

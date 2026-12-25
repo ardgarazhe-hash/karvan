@@ -3,9 +3,13 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import LanguageSelect from '@/components/LanguageSelect';
+import { sayError, useLang } from '@/lib/language';
 
 export default function LoginPage() {
   const router = useRouter();
+  const [lang] = useLang();
+  const sq = lang === 'sq';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -57,6 +61,7 @@ export default function LoginPage() {
         border: '1px solid #39473d',
         borderRadius: '12px'
       }}>
+        <div style={{ float: 'right' }}><LanguageSelect /></div>
         <div style={{
           color: '#c19a58',
           fontSize: '30px',
@@ -65,10 +70,10 @@ export default function LoginPage() {
         }}>KARVAN</div>
 
         <p style={{ color: '#a9b2aa', marginBottom: '30px' }}>
-          FLEET CONTROL · ADMIN ACCESS
+          {sq ? 'KONTROLLI I FLOTËS · HYRJA E ADMINISTRATORIT' : 'FLEET CONTROL · ADMIN ACCESS'}
         </p>
 
-        <h2>Administrator login</h2>
+        <h2>{sq ? 'Hyrja e administratorit' : 'Administrator login'}</h2>
 
         <label style={{ display: 'block', marginTop: '22px' }}>
           Email
@@ -83,7 +88,7 @@ export default function LoginPage() {
         </label>
 
         <label style={{ display: 'block', marginTop: '18px' }}>
-          Password
+          {sq ? 'Fjalëkalimi' : 'Password'}
           <input
             type="password"
             required
@@ -96,7 +101,7 @@ export default function LoginPage() {
 
         {error && (
           <p style={{ color: '#ff8585', marginTop: '18px' }}>
-            {error}
+            {sayError(error, lang)}
           </p>
         )}
 
@@ -115,7 +120,7 @@ export default function LoginPage() {
             cursor: 'pointer'
           }}
         >
-          {loading ? 'Signing in...' : 'Sign in'}
+          {loading ? (sq ? 'Duke hyrë...' : 'Signing in...') : (sq ? 'Hyr' : 'Sign in')}
         </button>
 
         <p style={{
@@ -124,7 +129,7 @@ export default function LoginPage() {
           marginTop: '28px',
           textAlign: 'center'
         }}>
-          Authorized KARVAN personnel only
+          {sq ? 'Vetëm për personelin e autorizuar të KARVAN' : 'Authorized KARVAN personnel only'}
         </p>
       </form>
     </main>

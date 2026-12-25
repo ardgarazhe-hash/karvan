@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { OrderExtras } from './Extras';
 import type { Lang } from '@/lib/i18n';
+import { say, sayError, severityText } from '@/lib/language';
 
 type Vehicle = {
   id: string | number;
@@ -261,7 +262,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
   const statusLabel = (order: Order) => {
     if (order.technician_submitted_at) return sq ? 'Në shqyrtim' : 'Under review';
     const labels: Record<string, string> = {
-      draft: sq ? 'Draft' : 'Draft',
+      draft: sq ? 'Skicë' : 'Draft',
       open: sq ? 'Hapur' : 'Open',
       approved: sq ? 'Miratuar' : 'Approved',
       in_progress: sq ? 'Në proces' : 'In progress',
@@ -288,7 +289,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
       <section className="panel" style={{ padding: 20 }}>
         <div className="panel-head">
           <div>
-            <div className="eyebrow">KARVAN / WORKSHOP</div>
+            <div className="eyebrow">KARVAN / {sq ? 'PUNISHTJA' : 'WORKSHOP'}</div>
             <h2>{sq ? 'Urdhra të punës' : 'Work orders'}</h2>
             <p>{sq ? 'Krijo, cakto dhe shqyrto punët e servisit.' : 'Create, assign and review workshop jobs.'}</p>
           </div>
@@ -297,8 +298,8 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
           </button>
         </div>
 
-        {error && <p className="form-error">{error}</p>}
-        {message && <p className="form-success">{message}</p>}
+        {error && <p className="form-error">{sayError(error, lang)}</p>}
+        {message && <p className="form-success">{say(message, lang)}</p>}
 
         <form onSubmit={createOrder} style={{ display: 'grid', gap: 14, marginTop: 18 }}>
           <h3>{sq ? 'Urdhër i ri pune' : 'New work order'}</h3>
@@ -406,7 +407,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
                   <tr key={order.id}>
                     <td>{order.order_number}</td>
                     <td>{order.vehicles?.registration || '—'}</td>
-                    <td>{order.title}</td>
+                    <td>{say(order.title, lang)}</td>
                     <td>{order.technician_name || '—'}</td>
                     <td>{statusLabel(order)}</td>
                     <td>
@@ -433,7 +434,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
             <div className="panel-head">
               <div>
                 <div className="eyebrow">{selected.order_number}</div>
-                <h2>{selected.title}</h2>
+                <h2>{say(selected.title, lang)}</h2>
                 <p>{selected.vehicles?.registration || '—'} · {selected.technician_name || '—'}</p>
               </div>
               <button type="button" className="secondary-btn" onClick={() => setSelected(null)}>
@@ -447,24 +448,24 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
                 <div>
                   <strong>{sq ? 'Gjetjet nga inspektimi:' : 'Inspection findings:'}</strong>
                   {findingsLoading ? <p>{sq ? 'Duke ngarkuar...' : 'Loading...'}</p> : null}
-                  {findingsError ? <p style={{ color: '#d66' }}>{findingsError}</p> : null}
+                  {findingsError ? <p style={{ color: '#d66' }}>{sayError(findingsError, lang)}</p> : null}
                   {!findingsLoading && !findingsError && inspectionFindings.length === 0 ? <p>{sq ? 'Nuk u gjetën defekte të lidhura.' : 'No linked defects found.'}</p> : null}
                   <ul>
                     {inspectionFindings.map(finding => (
                       <li key={finding.id}>
-                        <strong>{finding.category} — {finding.label}</strong>
-                        {finding.severity ? " · " + finding.severity : ""}
+                        <strong>{say(finding.category, lang)} — {say(finding.label, lang)}</strong>
+                        {finding.severity ? " · " + severityText(finding.severity, lang) : ""}
                         {finding.comment ? <div>{finding.comment}</div> : null}
                       </li>
                     ))}
                   </ul>
                 </div>
               ) : (
-                <p><strong>{sq ? 'Ankesa:' : 'Complaint:'}</strong> {selected.complaint || '—'}</p>
+                <p><strong>{sq ? 'Ankesa:' : 'Complaint:'}</strong> {say(selected.complaint, lang) || '—'}</p>
               )}
-              {selected.source_inspection_id && <div style={{ whiteSpace: 'pre-line' }}><strong>Raporti i plotë (defekte, DTC, pjesë):</strong><br />{selected.complaint}</div>}
+              {selected.source_inspection_id && <div style={{ whiteSpace: 'pre-line' }}><strong>{sq ? 'Raporti i plotë (defekte, DTC, pjesë):' : 'Full report (defects, DTC, parts):'}</strong><br />{say(selected.complaint, lang)}</div>}
               <OrderExtras key={selected.id} orderId={selected.id} inspectionId={selected.source_inspection_id} />
-              <p><strong>{sq ? 'Udhëzimet:' : 'Instructions:'}</strong> {selected.procedure_instructions || '—'}</p>
+              <p><strong>{sq ? 'Udhëzimet:' : 'Instructions:'}</strong> {say(selected.procedure_instructions, lang) || '—'}</p>
 
               <p><strong>{sq ? 'Zgjidhja:' : 'Resolution:'}</strong> {selected.resolution || '—'}</p>
               <p><strong>{sq ? 'Shënimet e teknikut:' : 'Technician notes:'}</strong> {selected.technician_notes || '—'}</p>
@@ -473,7 +474,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
                 <strong>{sq ? 'Lista e kontrolleve:' : 'Checklist:'}</strong>
                 <ul>
                   {(selected.checklist || []).map(item => (
-                    <li key={item.id}>{item.done ? '✓' : '○'} {item.text}</li>
+                    <li key={item.id}>{item.done ? '✓' : '○'} {say(item.text, lang)}</li>
                   ))}
                 </ul>
               </div>

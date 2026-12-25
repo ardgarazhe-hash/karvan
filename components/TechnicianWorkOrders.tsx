@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { CheckCircle2, ClipboardCheck, Clock, Send, Wrench } from 'lucide-react';
 import type { Lang } from '@/lib/i18n';
+import { dateText, say, sayError } from '@/lib/language';
 
 type ChecklistItem = { id: string; text: string; done: boolean };
 type Order = {
@@ -83,7 +84,7 @@ export default function TechnicianWorkOrders({ lang }: { lang: Lang }) {
 
     const checklist = selected.checklist || [];
     if (submit && (!checklist.length || checklist.some(item => !item.done))) {
-      setError(sq ? 'Plotëso të gjitha detyrat e checklist-it.' : 'Complete every checklist item first.');
+      setError(sq ? 'Plotëso të gjitha detyrat e listës së kontrollit.' : 'Complete every checklist item first.');
       setSaving(false);
       return;
     }
@@ -146,7 +147,7 @@ export default function TechnicianWorkOrders({ lang }: { lang: Lang }) {
   };
 
   const dateLabel = (value: string | null) => value
-    ? new Date(value).toLocaleString(sq ? 'sq-AL' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+    ? dateText(new Date(value), lang, 'dateTime')
     : (sq ? 'Pa orar' : 'Not scheduled');
 
   if (loading) return <div className="panel"><p>{sq ? 'Duke ngarkuar porositë...' : 'Loading work orders...'}</p></div>;
@@ -161,8 +162,8 @@ export default function TechnicianWorkOrders({ lang }: { lang: Lang }) {
           </div>
           <button className="secondary-btn" onClick={() => void load()}>{sq ? 'Rifresko' : 'Refresh'}</button>
         </div>
-        {error && <p className="form-error">{error}</p>}
-        {notice && <p className="form-success">{notice}</p>}
+        {error && <p className="form-error">{sayError(error, lang)}</p>}
+        {notice && <p className="form-success">{say(notice, lang)}</p>}
         {orders.length === 0 ? (
           <p className="empty-note">{sq ? 'Nuk keni ende punë të caktuara.' : 'No work has been assigned to you yet.'}</p>
         ) : (
@@ -179,7 +180,7 @@ export default function TechnicianWorkOrders({ lang }: { lang: Lang }) {
                 {orders.map(order => (
                   <tr key={order.id}>
                     <td><b>{order.vehicles?.registration || '—'}</b><small>{order.vehicles ? `${order.vehicles.make} ${order.vehicles.model}` : ''}</small></td>
-                    <td>{order.title}</td>
+                    <td>{say(order.title, lang)}</td>
                     <td>{dateLabel(order.appointment_at)}</td>
                     <td>{order.technician_submitted_at
                       ? (sq ? 'Në shqyrtim' : 'Under review')
@@ -202,16 +203,16 @@ export default function TechnicianWorkOrders({ lang }: { lang: Lang }) {
           <div className="panel-head">
             <div>
               <div className="eyebrow">{selected.order_number}</div>
-              <h2>{selected.title}</h2>
+              <h2>{say(selected.title, lang)}</h2>
               <p>{selected.vehicles?.registration} · {dateLabel(selected.appointment_at)}</p>
             </div>
             <button className="secondary-btn" onClick={() => setSelected(null)}>{sq ? 'Mbyll' : 'Close'}</button>
           </div>
 
-          {selected.complaint && <div className="technician-instructions"><b>{sq ? 'Ankesa e klientit' : 'Customer complaint'}</b><p>{selected.complaint}</p></div>}
+          {selected.complaint && <div className="technician-instructions"><b>{sq ? 'Ankesa e klientit' : 'Customer complaint'}</b><p style={{ whiteSpace: 'pre-line' }}>{say(selected.complaint, lang)}</p></div>}
           <div className="technician-instructions">
             <b><Wrench size={16}/> {sq ? 'Udhëzimet e punës' : 'Work instructions'}</b>
-            <p>{selected.procedure_instructions || (sq ? 'Nuk ka udhëzime të regjistruara.' : 'No instructions provided.')}</p>
+            <p>{say(selected.procedure_instructions, lang) || (sq ? 'Nuk ka udhëzime të regjistruara.' : 'No instructions provided.')}</p>
           </div>
 
           <h3><ClipboardCheck size={17}/> {sq ? 'Lista e kontrollit' : 'Work checklist'}</h3>
@@ -224,7 +225,7 @@ export default function TechnicianWorkOrders({ lang }: { lang: Lang }) {
                   disabled={!!selected.technician_submitted_at}
                   onChange={() => void toggleItem(item.id)}
                 />
-                <span>{item.text}</span>
+                <span>{say(item.text, lang)}</span>
                 {item.done && <CheckCircle2 size={16}/>}
               </label>
             ))}
@@ -240,7 +241,7 @@ export default function TechnicianWorkOrders({ lang }: { lang: Lang }) {
                 <label>{sq ? 'Shënime për administratorin' : 'Notes for manager'}<textarea value={notes} onChange={e => setNotes(e.target.value)} /></label>
                 <label>{sq ? 'Kilometrazhi në dalje' : 'Odometer out'}<input type="number" min="0" value={odometer} onChange={e => setOdometer(e.target.value)} /></label>
               </div>
-              {error && <p className="form-error">{error}</p>}
+              {error && <p className="form-error">{sayError(error, lang)}</p>}
               <div className="modal-actions">
                 <button className="secondary-btn" disabled={saving} onClick={() => void updateOrder(false)}>{sq ? 'Ruaj progresin' : 'Save progress'}</button>
                 <button className="primary-btn" disabled={saving || !(selected.checklist || []).length || (selected.checklist || []).some(i => !i.done)} onClick={() => void updateOrder(true)}>

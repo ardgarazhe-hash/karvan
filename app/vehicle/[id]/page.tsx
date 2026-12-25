@@ -2,9 +2,11 @@
 
 import { useEffect } from 'react';
 import { useParams } from 'next/navigation';
+import { useLang } from '@/lib/language';
 
 export default function VehicleQrRedirect() {
   const params = useParams<{ id: string }>();
+  const [lang] = useLang();
 
   useEffect(() => {
     const id = params?.id;
@@ -22,7 +24,7 @@ export default function VehicleQrRedirect() {
       color: '#c49a5b',
       fontFamily: 'sans-serif'
     }}>
-      KARVAN — Po hapet kartela e automjetit...
+      KARVAN — {lang === 'sq' ? 'Po hapet kartela e automjetit...' : 'Opening vehicle record...'}
     </main>
   );
 }
