@@ -6,12 +6,14 @@ const d = (x: any) => (x ? String(x).slice(0, 10) : '—');
 
 export function TodoList() {
   const [items, setItems] = useState<{ date: string; text: string }[]>([]);
+  const [error, setError] = useState('');
   useEffect(() => { void (async () => {
     const [w, i, m] = await Promise.all([
-      supabase!.from('work_orders').select('title,appointment_at,status,vehicles(registration)').not('status', 'in', '(completed,cancelled)'),
+      supabase!.from('work_orders').select('title,appointment_at,status,vehicles!work_orders_vehicle_id_fkey(registration)').not('status', 'in', '(completed,cancelled)'),
       supabase!.from('inspections').select('started_at,vehicles(registration)').neq('status', 'closed'),
-      supabase!.from('maintenance_plans').select('name,next_due_at,vehicles(registration)').eq('active', true).not('next_due_at', 'is', null),
+      supabase!.from('maintenance_plans').select('name,next_due_at,vehicles!maintenance_plans_vehicle_id_fkey(registration)').eq('active', true).not('next_due_at', 'is', null),
     ]);
+    setError([w, i, m].map(r => r.error?.message).filter(Boolean).join(' · '));
     const soon = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
     const row = (date: any, v: any, text: string) => ({ date: date ? d(date) : '', text: `${v?.registration || '—'} · ${text}` });
     setItems([
@@ -21,6 +23,7 @@ export function TodoList() {
     ].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')));
   })(); }, []);
   return <div className="panel" style={{ marginBottom: 16, padding: 18 }}><h2>Për t’u bërë ({items.length})</h2>
+    {error && <p role="alert">Gabim gjatë ngarkimit: {error}</p>}
     {items.map((x, n) => <p key={n}><b>{x.date || 'Pa datë'}</b> · {x.text}</p>)}</div>;
 }
 
