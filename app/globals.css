@@ -1868,3 +1868,25 @@ body:has(.dual-orbit-stage) .toast{bottom:104px}
 .driver-form form .primary-btn{min-height:54px;font-size:17px;justify-content:center}.staff-link{margin:24px 0 0;text-align:center;font-size:15px}.staff-link a{color:#cf9f68}.label-warning{max-width:520px}
 @media(max-width:700px){.page-heading .scan-again{font-size:15px;padding:10px 16px}.file-grid{grid-template-columns:1fr}}
 @media print{.label-warning{display:none!important}}
+
+/* number plate, brand and colour of the car */
+.plate{display:inline-flex;align-items:stretch;height:46px;border:2px solid #16171a;border-radius:7px;background:#fdfdfb;color:#111214;overflow:hidden;box-shadow:0 2px 8px #0007;white-space:nowrap}
+.plate b{display:grid;place-items:center;padding:0 12px;font:800 27px/1 'Arial Narrow','Roboto Condensed',Arial,sans-serif;letter-spacing:1.5px}
+.plate-band{width:22px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:4px 0;background:#15409a;color:#fff;font:800 12px/1 Arial,sans-serif}.plate-band svg{width:18px;height:18px;fill:#fff}
+.car-paint{position:relative;overflow:hidden;background-color:#3a3b3f;background-image:linear-gradient(170deg,#ffffff2e,#fff0 42%,#00000038);color:#fff}
+.car-logo{position:absolute;right:-16px;bottom:-20px;width:142px;height:142px;fill:currentColor;opacity:.92;pointer-events:none}.car-logo.name{right:14px;bottom:12px;width:auto;height:auto;max-width:60%;overflow:hidden;text-overflow:ellipsis;font:800 26px/1.1 Montserrat,sans-serif;text-transform:uppercase;opacity:.85}
+.car-paint.light{color:#17181a}
+.vehicle-card .car-paint{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:26px;min-height:152px;margin:-18px -18px 0;padding:14px 16px 16px;border-radius:13px 13px 0 0}
+.vehicle-card{aspect-ratio:auto}.vehicle-card .vehicle-card-top{width:100%}.vehicle-card .plate{position:relative}
+.car-paint .status{position:relative;background:#141415;color:#f1efea;border:1px solid #ffffff2e}.car-paint .status.attention{color:#f0a597}.car-paint .status.waiting{color:#b9cdf0}.car-paint .status.maintenance{color:#ecc18c}.car-paint .status.ready,.car-paint .status.operational{color:#8fd8ae}
+.vehicle-open b{font-size:19px;letter-spacing:0;color:#f1efea}
+.car-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:150px;padding:24px;margin-bottom:16px;border-radius:14px}.car-hero .car-logo{right:50%;transform:translateX(50%);bottom:-34px;width:218px;height:218px;opacity:.5}.car-hero .car-logo.name{width:auto;height:auto;bottom:16px}
+.car-hero-id{position:relative;display:grid;gap:14px;justify-items:start}.car-hero .plate{height:60px}.car-hero .plate b{font-size:36px}.car-hero .plate-band{width:28px;font-size:14px}.car-hero .plate-band svg{width:22px;height:22px}
+.car-hero .overview-km{position:relative;padding:12px 16px;border-radius:10px;background:#141415;color:#f1efea}
+.color-picker{border:0;margin:16px 0 0;padding:0}.color-picker legend{padding:0;font-size:15px}.color-picker>div{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.color-picker button{width:42px;height:42px;border:2px solid #5a5b5f;border-radius:50%;cursor:pointer}.color-picker button[aria-pressed=true]{outline:3px solid #cf9f68;outline-offset:3px}
+@media(max-width:700px){.car-hero{flex-direction:column;align-items:flex-start}.car-hero .car-logo{right:-30px;bottom:-30px;transform:none;width:190px;height:190px}}
+/* the whole logo stays visible above the plate */
+.vehicle-card .car-paint{min-height:184px}.vehicle-card .car-logo{right:18px;top:14px;bottom:auto;width:100px;height:100px}.vehicle-card .car-logo.name{top:62px;width:auto;height:auto;max-width:calc(100% - 36px);font-size:22px}
+.vehicle-card .car-paint .vehicle-card-top input{position:absolute;right:18px;bottom:28px;width:22px;height:22px}
+.car-hero .car-logo{top:50%;bottom:auto;transform:translate(50%,-50%);width:128px;height:128px;opacity:.85}.car-hero .car-logo.name{top:50%;bottom:auto}
+@media(max-width:700px){.car-hero .car-logo{right:16px;top:auto;bottom:20px;transform:none;width:92px;height:92px}.car-hero .car-logo.name{top:auto;bottom:24px;max-width:40%;font-size:18px}}

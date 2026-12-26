@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 type Row = Record<string, string>;
-export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string };
+export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string; color?: string };
 const num = (s: string) => (s === '' || s == null ? null : Number(s));
 const str = (x: unknown) => (x == null ? '' : String(x));
 const day = (x: unknown) => (x ? String(x).slice(0, 10) : '');
@@ -107,7 +107,7 @@ export function useVehicles() {
       if (error) throw error;
       const names: Record<string, string> = Object.fromEntries((cs || []).map((c: any) => [c.id, c.name]));
       const back: Record<string, V['status']> = { active: 'Operational', maintenance: 'Maintenance', inactive: 'Archived', sold: 'Archived' };
-      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: d.notes || 'Not scheduled', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, stage_detail: d.stage_detail || undefined })));
+      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: d.notes || 'Not scheduled', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, stage_detail: d.stage_detail || undefined })));
     } catch (error) {
       console.error('Vehicle loading failed:', error);
       setVehicles([]);
@@ -123,7 +123,7 @@ export function useVehicles() {
       const { data: c } = await supabase.from('customers').select('id').eq('name', v.customer).maybeSingle();
       cid = c?.id ?? (await supabase.from('customers').insert({ organization_id: o, name: v.customer }).select('id').single()).data?.id ?? null;
     }
-    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: cid, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY', intake_technician_id: technicianId });
+    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: cid, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY', intake_technician_id: technicianId, ...(v.color ? { color: v.color } : {}) });
     if (error) return error.code === '23505' ? 'This plate or VIN already exists.' : error.message;
     await load(); return '';
   };
@@ -160,7 +160,8 @@ export function useVehicles() {
         current_odometer: v.km,
         ...(v.status ? { status: vStatus[v.status] } : {}),
         vin: v.vin.trim() || null,
-        usage_category: v.usage_category || 'CITY'
+        usage_category: v.usage_category || 'CITY',
+        ...(v.color ? { color: v.color } : {})
       }).eq('id', id);
 
       if (error) return error.code === '23505' ? 'This plate or VIN already exists.' : error.message;

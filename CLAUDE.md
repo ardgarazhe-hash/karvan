@@ -92,6 +92,7 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `app/login/page.tsx` | Login |
 | `app/vehicle/[id]/page.tsx` | Opened by the QR code on a vehicle: staff go to the vehicle, a driver without an account reports a problem |
 | `components/DriverReports.tsx` | Driver reports on the vehicle card and in inspections |
+| `components/CarLook.tsx`, `lib/brands.ts` | Albanian number plate, car colour and brand logo on the vehicle cards |
 | `components/VehicleFile.tsx` | Technician's "Scan" page: the file of any scanned vehicle |
 | `components/WorkOrders.tsx` | Work orders for admins |
 | `components/TechnicianWorkOrders.tsx` | Technician workspace: grouped jobs, and one page per job |
@@ -183,7 +184,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Put database changes in a new numbered file in `supabase/`. Don't edit migrations that have already been run.
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql` and `019_vehicle_scan_and_driver_reports.sql` must be run in Supabase before this version of the app is used.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql` and `020_vehicle_color.sql` must be run in Supabase before this version of the app is used.
 - Signed-out visitors may only call `get_quote`, `respond_quote`, `get_report_vehicle` and `submit_driver_report` (at most 5 reports per vehicle per hour). Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 
