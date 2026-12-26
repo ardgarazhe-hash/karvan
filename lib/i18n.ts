@@ -2,10 +2,10 @@
 
 export const copy = {
   en: {
-    dashboard:'Dashboard', vehicles:'Vehicles', drivers:'Drivers',
+    dashboard:'Dashboard', vehicles:'Vehicles', technicians:'Technicians',
     maintenance:'Maintenance', workOrders:'Work orders',
     diagnostics:'Diagnostics', customers:'Customers',
-    parts:'Parts & expenses', reports:'Reports', settings:'Settings',
+    parts:'Expenses', stock:'Parts', scan:'Scan', reports:'Reports', settings:'Settings',
     fleetOverview:'Fleet overview', totalVehicles:'Total vehicles',
     operational:'Operational', dueMaintenance:'Maintenance due',
     attention:'Needs attention', recentActivity:'Recent activity',
@@ -16,7 +16,7 @@ export const copy = {
     view:'View', save:'Save', cancel:'Cancel', vehicle:'Vehicle',
     customer:'Customer', due:'Due', overdue:'Overdue',
     inProgress:'In progress', completed:'Completed', active:'Active',
-    demo:'DEMO DATA', noLive:'No live vehicle connection',
+    noLive:'No live vehicle connection',
     admin:'Administrator', language:'Language',
     quickActions:'Quick actions', newWorkOrder:'New work order',
     recordService:'Record service', addCustomer:'Add customer',
@@ -25,10 +25,10 @@ export const copy = {
     notes:'Notes', add:'Add', close:'Close', noRecords:'No records yet'
   },
   sq: {
-    dashboard:'Paneli kryesor', vehicles:'Automjetet', drivers:'Shofer\u00ebt',
+    dashboard:'Paneli kryesor', vehicles:'Automjetet', technicians:'Teknik\u00ebt',
     maintenance:'Mir\u00ebmbajtja', workOrders:'Urdhra pune',
     diagnostics:'Diagnostikimi', customers:'Klient\u00ebt',
-    parts:'Pjes\u00ebt dhe shpenzimet', reports:'Raportet',
+    parts:'Shpenzimet', stock:'Pjes\u00ebt', scan:'Skano', reports:'Raportet',
     settings:'Cil\u00ebsimet', fleetOverview:'P\u00ebrmbledhja e flot\u00ebs',
     totalVehicles:'Automjete gjithsej', operational:'N\u00eb pun\u00eb',
     dueMaintenance:'Mir\u00ebmbajtje n\u00eb afat',
@@ -44,7 +44,6 @@ export const copy = {
     vehicle:'Automjeti', customer:'Klienti', due:'N\u00eb afat',
     overdue:'Me vones\u00eb', inProgress:'N\u00eb proces',
     completed:'P\u00ebrfunduar', active:'Aktiv',
-    demo:'T\u00cb DH\u00cbNA DEMO',
     noLive:'Nuk ka lidhje aktive me automjetet',
     admin:'Administrator', language:'Gjuha',
     quickActions:'Veprime t\u00eb shpejta',

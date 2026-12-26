@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import LanguageSelect from '@/components/LanguageSelect';
+import Logo from '@/components/Logo';
 
 import {
   Truck, CalendarDays, ClipboardCheck, Wrench,
@@ -27,8 +28,8 @@ const operations = (sq: boolean): Zone[] => [
 ];
 
 const intelligence = (sq: boolean): Zone[] => [
-  { id: 'reports', label: sq ? 'RAPORTET' : 'REPORTS', subtitle: sq ? 'Dokumentimi' : 'Documentation', section: 'reports', icon: FileText, detail: sq ? 'Raportet e shoferëve, klientëve dhe historiku i dokumentuar.' : 'Driver and customer reports and documented history.', position: 'top' },
-  { id: 'people', label: sq ? 'PERSONELI' : 'PEOPLE', subtitle: sq ? 'Klientë dhe staf' : 'Customers and staff', section: 'customers', icon: Users, detail: sq ? 'Klientët, shoferët, teknikët dhe përgjegjësit e flotës.' : 'Customers, drivers, technicians and fleet managers.', position: 'right' },
+  { id: 'reports', label: sq ? 'RAPORTET' : 'REPORTS', subtitle: sq ? 'Dokumentimi' : 'Documentation', section: 'reports', icon: FileText, detail: sq ? 'Raportet e teknikëve, klientëve dhe historiku i dokumentuar.' : 'Technician and customer reports and documented history.', position: 'top' },
+  { id: 'people', label: sq ? 'PERSONELI' : 'PEOPLE', subtitle: sq ? 'Klientë dhe staf' : 'Customers and staff', section: 'customers', icon: Users, detail: sq ? 'Klientët, teknikët dhe përgjegjësit e flotës.' : 'Customers, technicians and fleet managers.', position: 'right' },
   { id: 'analytics', label: sq ? 'ANALITIKA' : 'ANALYTICS', subtitle: sq ? 'Performanca' : 'Performance', section: 'reports', icon: ChartNoAxesCombined, detail: sq ? 'Treguesit operacionalë dhe performanca e flotës.' : 'Operational indicators and fleet performance.', position: 'left' }
 ];
 
@@ -76,7 +77,7 @@ function OrbitRing({
             aria-label={coreExpanded ? (sq ? 'Mbyll qendrën e kontrollit' : 'Collapse command center') : (sq ? 'Hap qendrën e kontrollit' : 'Expand command center')}
           >
             <div className="orbit-core-glow" />
-            <div className="orbit-core-mark">K</div>
+            <div className="orbit-core-mark"><Logo size={44} /></div>
             <span className="orbit-core-name">KARVAN</span>
             <span className="orbit-core-caption">
               {variant === 'operations'
@@ -119,8 +120,8 @@ function OrbitRing({
                   <button type="button" onClick={() => onNavigate('reports')}>
                     <FileText size={15} /><span>{sq ? 'RAPORTET' : 'REPORTS'}</span>
                   </button>
-                  <button type="button" onClick={() => onNavigate('drivers')}>
-                    <Users size={15} /><span>{sq ? 'SHOFERËT' : 'DRIVERS'}</span>
+                  <button type="button" onClick={() => onNavigate('technicians')}>
+                    <Users size={15} /><span>{sq ? 'TEKNIKËT' : 'TECHNICIANS'}</span>
                   </button>
                   <button type="button" onClick={() => onNavigate('diagnostics')}>
                     <ShieldAlert size={15} /><span>{sq ? 'DIAGNOSTIKA' : 'DIAGNOSTICS'}</span>
@@ -206,7 +207,7 @@ function OrbitRing({
 
 export default function CircularCommandCenter({
   lang, total, operational, due, orders, attention,
-  onNavigate, onAddVehicle, onClassicView
+  onNavigate, onAddVehicle, onClassicView, children
 }: {
   lang: 'sq' | 'en';
   total: number;
@@ -217,6 +218,7 @@ export default function CircularCommandCenter({
   onNavigate: (section: string) => void;
   onAddVehicle: () => void;
   onClassicView: () => void;
+  children?: React.ReactNode;
 }) {
   const sq = lang === 'sq';
 
@@ -230,18 +232,19 @@ export default function CircularCommandCenter({
 
       <header className="dual-orbit-header">
         <div className="dual-brand">
-          <div className="dual-brand-mark">K</div>
-          <div><b>KARVAN</b><span>{sq ? 'KONTROLLI I FLOTËS' : 'FLEET CONTROL'} / 01</span></div>
+          <div className="dual-brand-mark"><Logo size={34} /></div>
+          <div><b className="wordmark">KARVAN</b><span>{sq ? 'KONTROLLI I FLOTËS' : 'FLEET CONTROL'} / 01</span></div>
         </div>
         <div className="dual-header-status"><i /> {sq ? 'QENDRA E KONTROLLIT' : 'COMMAND ENVIRONMENT'}</div>
         <div className="dual-header-date" style={{ display: 'flex', alignItems: 'center', gap: 14, whiteSpace: 'nowrap' }}>{sq ? 'SISTEM I INTEGRUAR' : 'INTEGRATED SYSTEM'}
           <LanguageSelect />
+          {children}
         </div>
       </header>
 
       <div className="dual-orbit-title">
         <span>{sq ? 'UNIVERSI OPERACIONAL' : 'OPERATIONAL UNIVERSE'}</span>
-        <h1>{sq ? 'Kontroll nga një qendër.' : 'One center. Total control.'}</h1>
+        <h1>{sq ? 'Lëvizja nuk ndalet.' : 'Movement never stops.'}</h1>
         <p>{sq ? 'Dy sisteme. Një flotë. Një pamje e plotë.' : 'Two systems. One fleet. Complete visibility.'}</p>
       </div>
 
@@ -259,7 +262,7 @@ export default function CircularCommandCenter({
         />
         <div className="orbit-bridge">
           <div className="bridge-line" />
-          <div className="bridge-core"><span>K</span></div>
+          <div className="bridge-core"><Logo size={13} /></div>
           <div className="bridge-line" />
           <small>{sq ? 'KONTROLL' : 'CONTROL'}</small>
         </div>

@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { useRecords } from '@/lib/db';
 import MaintenancePlans from './MaintenancePlans';
 import type { Lang } from '@/lib/i18n';
-import { sayError } from '@/lib/language';
+import { say, sayError } from '@/lib/language';
 
 export function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState(initial);
@@ -24,7 +24,7 @@ const modules: Record<string, Field[]> = {
   workOrders: [vehicle,['title','Job','Puna'],['tech','Technician','Tekniku'],['date','Opened','Hapur më','date'],['status','Status','Statusi',status],['cost','Cost (EUR)','Kosto (EUR)','number']],
   diagnostics: [vehicle,['code','Fault code','Kodi i defektit'],['title','Description','Përshkrimi'],['date','Date','Data','date'],['status','Status','Statusi',status]],
   customers: [['name','Company','Kompania'],['contact','Contact person','Personi i kontaktit'],['phone','Phone','Telefoni'],['email','Email','Email'],['tax','Tax number (NIPT)','NIPT']],
-  parts: [['title','Part or expense','Pjesa ose shpenzimi'],vehicle,['supplier','Supplier','Furnitori'],['date','Date','Data','date'],['qty','Quantity','Sasia','number'],['cost','Total cost (EUR)','Kosto totale (EUR)','number']],
+  parts: [['title','Expense','Shpenzimi'],vehicle,['supplier','Supplier','Furnitori'],['date','Date','Data','date'],['qty','Quantity','Sasia','number'],['cost','Total cost (EUR)','Kosto totale (EUR)','number']],
 };
 
 export default function Module({ section, lang, vehicles, initialTab = 'history' }: { section: string; lang: Lang; vehicles: { id: string | number; plate: string }[]; initialTab?: 'history' | 'plans' }) {
@@ -45,10 +45,11 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
     {supabase && <button className="secondary-btn" style={{ marginLeft: 10 }} onClick={async () => { await supabase!.auth.signOut(); location.href = '/login'; }}>{sq ? 'Dil' : 'Sign out'}</button>}</div>;
 
   if (section === 'reports') {
-    const sum = (plate: string, m: string) => (data[m] || []).filter(r => r.vehicle === plate).reduce((n, r) => n + (Number(r.cost) || 0), 0);
+    const sum = (plate: string, m: string) => (data[m] || []).filter(r => r.vehicle === plate && !r.order) // a job in the service history is counted under work orders
+      .reduce((n, r) => n + (Number(r.cost) || 0) + (Number(r.partsCost) || 0), 0);
     const cols = ['maintenance','workOrders','parts'];
     return <div className="panel table-panel"><div className="panel-head"><h2>{sq ? 'Kosto për automjet (EUR)' : 'Cost per vehicle (EUR)'}</h2></div><div className="table-wrap"><table>
-      <thead><tr>{(sq ? ['Targa','Mirëmbajtja','Urdhra pune','Pjesë dhe shpenzime','Totali'] : ['Plate','Maintenance','Work orders','Parts and expenses','Total']).map(h => <th key={h}>{h}</th>)}</tr></thead>
+      <thead><tr>{(sq ? ['Targa','Mirëmbajtja','Urdhra pune','Shpenzime','Totali'] : ['Plate','Maintenance','Work orders','Expenses','Total']).map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{vehicles.map((v, i) => { const c = cols.map(m => sum(v.plate, m)); return <tr key={i}><td>{v.plate}</td>{c.map((n, j) => <td key={j}>{n.toFixed(2)}</td>)}<td><b>{c.reduce((a, b) => a + b, 0).toFixed(2)}</b></td></tr>; })}</tbody>
     </table></div></div>;
   }
@@ -57,7 +58,7 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
 
   if (!fields) return null;
   const rows = data[section] || [];
-  const show = (r: Row, [k, , , type]: Field) => Array.isArray(type) ? type.find(o => o[0] === r[k])?.[sq ? 2 : 1] : r[k] || '-';
+  const show = (r: Row, [k, , , type]: Field) => Array.isArray(type) ? type.find(o => o[0] === r[k])?.[sq ? 2 : 1] : say(r[k], lang) || '-';
   const shown = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(query.toLowerCase()));
   const save = async () => { if (draft && await saveRow(section, draft)) setDraft(null); };
   const blank = () => Object.fromEntries(fields.map(([k, , , type]) => [k, Array.isArray(type) ? type[0][0] : '']));

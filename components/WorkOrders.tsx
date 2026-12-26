@@ -3,8 +3,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { OrderExtras } from './Extras';
+import { Evaluation, QuoteEditor, type Finding } from './OrderEvaluation';
+import JobFiles from './JobFiles';
+import JobParts from './JobParts';
+import JobChecklist, { type CheckItem } from './JobChecklist';
+import { X } from 'lucide-react';
+import ClosingPanel from './ClosingPanel';
+import PartsPause, { type Pause } from './PartsPause';
+import { spotlight } from '@/lib/focus';
+import type { Target } from '@/lib/tasks';
+import { StageTrack, stageTone } from './VehicleStage';
 import type { Lang } from '@/lib/i18n';
-import { say, sayError, severityText } from '@/lib/language';
+import { dateText, say, sayError, severityText, stageNext } from '@/lib/language';
+
+// Ready-made checklists for a new order: Albanian name, English name, points.
+const presets: [string, string, string[]][] = [
+  ['Diagnozë', 'Diagnosis', ['Konfirmo ankesën dhe simptomat', 'Kryej kontrollin vizual', 'Kryej diagnostikimin elektronik', 'Regjistro kodet dhe matjet', 'Dokumento gjetjet dhe rekomandimet']],
+  ['Riparim', 'Repair', ['Verifiko diagnozën dhe autorizimin', 'Kontrollo pjesët dhe materialet', 'Kryej ndërhyrjen sipas procedurës', 'Kryej testimin pas ndërhyrjes', 'Dokumento rezultatet dhe materialet']],
+  ['Servis i rregullt', 'Regular service', ['Ndërro vajin dhe filtrin e vajit', 'Kontrollo filtrat e ajrit dhe karburantit', 'Kontrollo nivelet e lëngjeve', 'Kontrollo rripat dhe tubat', 'Rivendos treguesin e servisit']],
+  ['Frenat', 'Brakes', ['Mat trashësinë e ferodove dhe disqeve', 'Kontrollo tubat dhe vajin e frenave', 'Kontrollo frenin e dorës', 'Testo frenimin në rrugë']],
+  ['Gomat', 'Tyres', ['Mat thellësinë e gomave', 'Vendos presionin e duhur', 'Shtrëngo bulonat me çelës dinamometrik', 'Kontrollo balancimin dhe drejtimin']],
+  ['Para dorëzimit', 'Before handover', ['Bëj një provë në rrugë', 'Kontrollo për rrjedhje', 'Fshi kodet dhe bëj raport të ri DTC', 'Pastro automjetin']]
+];
 
 type Vehicle = {
   id: string | number;
@@ -16,7 +36,7 @@ type Vehicle = {
 };
 
 type Technician = { id: string; full_name: string };
-type Order = {
+type Order = Pause & {
   id: string;
   order_number: string;
   title: string;
@@ -35,13 +55,24 @@ type Order = {
   odometer_out: number | null;
   labour_cost: number;
   parts_cost: number;
+  vehicle_id: string;
+  parent_order_id: string | null;
+  maintenance_plan_id: string | null;
+  ready_at: string | null;
+  handed_over_at: string | null;
+  cancel_reason: string | null;
+  evaluation: Finding[] | null;
+  remaining_codes: string[] | null;
   technician_name: string | null;
   technician_notes: string | null;
   technician_submitted_at: string | null;
-  vehicles: { registration: string; make: string; model: string } | null;
+  vehicles: { registration: string; make: string; model: string; stage: string } | null;
 };
 
-export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: Vehicle[] }) {
+type Group = 'you' | 'technician' | 'waiting' | 'done';
+type Props = { lang: Lang; vehicles: Vehicle[]; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void };
+
+export default function WorkOrders({ lang, vehicles, target, onTargetDone, onChanged }: Props) {
   const sq = lang === 'sq';
   const [orders, setOrders] = useState<Order[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
@@ -52,6 +83,9 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
   const [selected, setSelected] = useState<Order | null>(null);
   const [selectedAssignedTo, setSelectedAssignedTo] = useState('');
   const [inspectionFindings, setInspectionFindings] = useState<{ id: string; category: string; label: string; severity: string | null; comment: string | null }[]>([]);
+  const [watched, setWatched] = useState<{ id: string; label: string; comment: string | null; measurement: string | null }[]>([]);
+  const [tab, setTab] = useState<Group>('you');
+  const [query, setQuery] = useState('');
   const [findingsLoading, setFindingsLoading] = useState(false);
   const [findingsError, setFindingsError] = useState('');
 
@@ -65,11 +99,38 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
   const [duration, setDuration] = useState('60');
   const [instructions, setInstructions] = useState('');
   const [checklistText, setChecklistText] = useState('');
+  const [plans, setPlans] = useState<{ id: string; name: string }[]>([]);
+  const [planId, setPlanId] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const road = (o: Order) => o.status === 'completed' ? (o.handed_over_at || !o.ready_at ? '' : 'ready') : o.status === 'cancelled' ? ''
+    : o.technician_submitted_at ? 'final_check'
+    : o.status === 'open' && ['client', 'declined'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
+    : o.parts_waiting_since || o.status === 'waiting_parts' ? 'parts' : o.status === 'open' ? 'quote'
+    : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : 'repair';
+  const group = (o: Order): Group => {
+    const r = road(o);
+    if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return 'you';
+    if (['completed', 'cancelled'].includes(o.status)) return 'done';
+    if (o.status === 'draft' || ['quote', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at)) return 'you';
+    return ['client', 'parts', 'visit'].includes(r) ? 'waiting' : 'technician';
+  };
+  // Orders from an inspection, and their follow-ups, need a quote and the client's answer.
+  const quoted = (o: Order) => !!(o.source_inspection_id || o.parent_order_id);
+
+  useEffect(() => {
+    setPlanId(''); setPlans([]);
+    if (!vehicleId || !supabase) return;
+    let current = true;
+    void supabase.from('maintenance_plans').select('id,name').eq('vehicle_id', vehicleId).eq('active', true).order('name')
+      .then(({ data, error }) => { if (!current) return; if (error) setError(error.message); setPlans(data || []); });
+    return () => { current = false; };
+  }, [vehicleId]);
 
   const openOrder = async (order: Order) => {
     setSelected(order);
     setSelectedAssignedTo(order.assigned_to || '');
     setInspectionFindings([]);
+    setWatched([]);
     setFindingsError('');
     setFindingsLoading(false);
 
@@ -78,13 +139,16 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
     setFindingsLoading(true);
     const { data, error } = await supabase
       .from('inspection_results')
-      .select('id,category,label,severity,comment')
+      .select('id,category,label,severity,comment,result,measurement')
       .eq('inspection_id', order.source_inspection_id)
-      .eq('result', 'defect')
+      .in('result', ['defect', 'watch'])
       .order('category', { ascending: true });
 
     if (error) setFindingsError(error.message);
-    else setInspectionFindings((data || []) as { id: string; category: string; label: string; severity: string | null; comment: string | null }[]);
+    else {
+      setInspectionFindings((data || []).filter(r => r.result === 'defect'));
+      setWatched((data || []).filter(r => r.result === 'watch'));
+    }
 
     setFindingsLoading(false);
   };
@@ -96,7 +160,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
 
     const [workResult, techResult] = await Promise.all([
       supabase.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model)')
+        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_note,second_visit_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)')
         .order('created_at', { ascending: false }),
       supabase.from('profiles')
         .select('id,full_name')
@@ -112,9 +176,33 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
     else setTechnicians((techResult.data || []) as Technician[]);
 
     setLoading(false);
+    return (workResult.data || []) as unknown as Order[];
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Opened from a notification: show the order at the step that needs work.
+  useEffect(() => {
+    if (target?.kind !== 'order') return;
+    void load().then(list => {
+      const order = list?.find(o => o.id === target.id);
+      if (order) { void openOrder(order); if (target.focus) spotlight(`.order-window ${target.focus}`); }
+      onTargetDone?.();
+    });
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!selected) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(null); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [selected]);
+
+  const refreshSelected = async () => {
+    const list = await load();
+    onChanged?.();
+    setSelected(s => s && (list?.find(o => o.id === s.id) || null));
+  };
 
   const createOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,6 +246,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
     const { error: insertError } = await supabase.from('work_orders').insert({
       organization_id: profile.organization_id,
       vehicle_id: vehicleId,
+      maintenance_plan_id: planId || null,
       order_number: `WO-${Date.now().toString()}`,
       title: title.trim(),
       complaint: complaint.trim() || null,
@@ -189,6 +278,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
       setDuration('60');
       setInstructions('');
       setChecklistText('');
+      setShowForm(false);
       await load();
     }
 
@@ -213,7 +303,8 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
       .from('work_orders')
       .update({
         assigned_to: selectedAssignedTo,
-        status: 'approved'
+        // an order from an inspection waits for the client's answer
+        ...(quoted(order) ? {} : { status: 'approved' })
       })
       .eq('id', order.id)
       .eq('status', 'open')
@@ -225,42 +316,51 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
         ? 'Urdhri nuk u miratua. Rifresko listën dhe provo përsëri.'
         : 'The order was not approved. Refresh the list and try again.'));
     } else {
-      setMessage(sq
-        ? 'Urdhri u caktua dhe u miratua me sukses.'
-        : 'Work order assigned and approved successfully.');
-      setSelected(null);
+      setMessage(quoted(order)
+        ? (sq ? 'Tekniku u ndryshua.' : 'Technician changed.')
+        : (sq ? 'Urdhri u caktua dhe u miratua me sukses.' : 'Work order assigned and approved successfully.'));
+      setSelected(quoted(order) ? { ...order, assigned_to: selectedAssignedTo } : null);
       await load();
     }
 
     setSaving(false);
   };
 
-  const reviewOrder = async (order: Order, complete: boolean) => {
+  const finish = async (text: string) => { setSelected(null); setMessage(text); await load(); onChanged?.(); };
+
+  const returnOrder = async (order: Order) => {
     if (!supabase) return;
-    setSaving(true);
-    setError('');
-    setMessage('');
-
-    const update = complete
-      ? { status: 'completed', completed_at: new Date().toISOString() }
-      : { status: 'in_progress', technician_submitted_at: null };
-
-    const { error: updateError } = await supabase
-      .from('work_orders').update(update).eq('id', order.id);
-
-    if (updateError) setError(updateError.message);
-    else {
-      setMessage(complete
-        ? (sq ? 'Urdhri u mbyll.' : 'Work order completed.')
-        : (sq ? 'Urdhri iu kthye teknikut për korrigjim.' : 'Work order returned to technician.'));
-      setSelected(null);
-      await load();
-    }
+    setSaving(true); setError('');
+    const { error } = await supabase.from('work_orders').update({ status: 'in_progress', technician_submitted_at: null }).eq('id', order.id);
     setSaving(false);
+    if (error) { setSelected(null); setError(error.message); }
+    else await finish(sq ? 'Urdhri iu kthye teknikut për korrigjim.' : 'Work order returned to technician.');
+  };
+
+  const cancelOrder = async (order: Order) => {
+    const reason = window.prompt(sq ? 'Pse po anulohet ky urdhër?' : 'Why is this order being cancelled?');
+    if (reason === null || !supabase) return;
+    setSaving(true); setError('');
+    const { error } = await supabase.rpc('cancel_work_order', { p_order: order.id, p_reason: reason });
+    setSaving(false);
+    if (error) { setSelected(null); setError(error.message); }
+    else await finish(sq ? 'Urdhri u anulua.' : 'Order cancelled.');
+  };
+
+  const handOver = async (order: Order) => {
+    if (!supabase || !window.confirm(sq ? 'Automjeti iu dorëzua klientit?' : 'Has the vehicle been handed over to the client?')) return;
+    setSaving(true); setError('');
+    const { error } = await supabase.rpc('hand_over_vehicle', { p_vehicle: order.vehicle_id });
+    setSaving(false);
+    if (error) { setSelected(null); setError(error.message); }
+    else await finish(sq ? 'Automjeti u dorëzua.' : 'Vehicle handed over.');
   };
 
   const statusLabel = (order: Order) => {
-    if (order.technician_submitted_at) return sq ? 'Në shqyrtim' : 'Under review';
+    if (order.parts_waiting_since && order.status !== 'waiting_parts') return sq ? 'Në pritje të pjesëve' : 'Waiting for parts';
+    if (road(order) === 'visit') return sq ? 'Vizita e dytë' : 'Second visit';
+    if (order.ready_at && !order.handed_over_at && order.vehicles?.stage === 'ready') return sq ? 'Gati për dorëzim' : 'Ready for pickup';
+    if (order.technician_submitted_at && order.status === 'in_progress') return sq ? 'Kontrolli përfundimtar' : 'Final check';
     const labels: Record<string, string> = {
       draft: sq ? 'Skicë' : 'Draft',
       open: sq ? 'Hapur' : 'Open',
@@ -284,26 +384,37 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
     display: 'grid', gap: 6, fontSize: 13, fontWeight: 600
   };
 
+  const tabs: [Group, string][] = [['you', sq ? 'Radha juaj' : 'Your turn'], ['technician', sq ? 'Te tekniku' : 'With technician'], ['waiting', sq ? 'Në pritje' : 'Waiting'], ['done', sq ? 'Të mbyllura' : 'Closed']];
+  // A search looks in every group.
+  const shown = orders.filter(o => query.trim() ? `${o.vehicles?.registration} ${say(o.title, lang)} ${o.technician_name || ''} ${o.order_number}`.toLowerCase().includes(query.trim().toLowerCase()) : group(o) === tab);
+
   return (
-    <div className="work-orders-admin" style={{ display: 'grid', gap: 20 }}>
-      <section className="panel" style={{ padding: 20 }}>
-        <div className="panel-head">
-          <div>
-            <div className="eyebrow">KARVAN / {sq ? 'PUNISHTJA' : 'WORKSHOP'}</div>
-            <h2>{sq ? 'Urdhra të punës' : 'Work orders'}</h2>
-            <p>{sq ? 'Krijo, cakto dhe shqyrto punët e servisit.' : 'Create, assign and review workshop jobs.'}</p>
-          </div>
-          <button type="button" className="secondary-btn" onClick={() => void load()}>
-            {sq ? 'Rifresko' : 'Refresh'}
-          </button>
-        </div>
+    <div className="work-orders-admin inspections">
+      <div className="page-heading"><div><h1>{sq ? 'Urdhra pune' : 'Work orders'}</h1><p>{sq ? 'Krijo, cakto dhe shqyrto punët e servisit.' : 'Create, assign and review workshop jobs.'}</p></div>
+        <button type="button" className="primary-btn add-order" onClick={() => { setError(''); setShowForm(true); }}>{sq ? '+ Urdhër i ri' : '+ New order'}</button></div>
+      {error && !showForm && <p role="alert" className="form-error">{sayError(error, lang)}</p>}
+      {message && <p role="status" className="form-success">{say(message, lang)}</p>}
+      <div className="order-filters">
+        <div className="segments" role="group" aria-label={sq ? 'Filtri' : 'Filter'}>{tabs.map(([g, label]) =>
+          <button type="button" key={g} aria-pressed={tab === g} onClick={() => setTab(g)}>{label} <b>{orders.filter(o => group(o) === g).length}</b></button>)}</div>
+        <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={sq ? 'Kërko targën, punën ose teknikun' : 'Search plate, job or technician'} aria-label={sq ? 'Kërko' : 'Search'} /></div>
+      {loading && !orders.length ? <p className="panel empty">{sq ? 'Duke ngarkuar…' : 'Loading…'}</p>
+        : !shown.length && <p className="panel empty">{query ? (sq ? 'Nuk u gjet asnjë urdhër.' : 'No orders found.') : tab === 'you' ? (sq ? 'Asgjë nuk pret për ju.' : 'Nothing is waiting for you.') : (sq ? 'Nuk ka urdhra këtu.' : 'No orders here.')}</p>}
+      <div className="inspection-grid">{shown.map(order => { const items = (order.checklist || []) as CheckItem[], date = order.second_visit_at || order.appointment_at, stage = road(order); return <article key={order.id} id={`order-${order.id}`} className="panel inspection-card">
+        <div className="vehicle-card-top"><span className={`status ${stageTone(stage) || 'waiting'}`}>{group(order) === 'you' && order.status === 'cancelled' ? (sq ? 'Gati për dorëzim' : 'Ready for pickup') : statusLabel(order)}</span><small>{order.order_number}</small></div>
+        <h2>{order.vehicles?.registration || '—'}</h2><p>{order.vehicles?.make} {order.vehicles?.model}</p>
+        <p><b>{say(order.title, lang)}</b></p>
+        <small>{order.technician_name || (sq ? 'Pa teknik' : 'No technician')}{date && ` · ${dateText(new Date(date), lang, 'dateTime')}`}</small>
+        {stage === 'parts' && <small className="late">{order.parts_note}{!order.second_visit_at && `${order.parts_note ? ' · ' : ''}${sq ? 'Pa datë vizite' : 'No visit date'}`}</small>}
+        {group(order) === 'technician' && <span className="job-progress"><progress max={items.length || 1} value={items.filter(i => i.done).length} aria-label={sq ? 'Ecuria' : 'Progress'} /><small>{items.filter(i => i.done).length}/{items.length} {sq ? 'pika' : 'points'}</small></span>}
+        <button type="button" className={`${tab === 'you' && !query ? 'primary-btn' : 'secondary-btn'} open-order`} onClick={() => void openOrder(order)}>{group(order) === 'you' ? (sq ? 'Hap hapin e radhës' : 'Open the next step') : (sq ? 'Shiko' : 'View')}</button>
+      </article>; })}</div>
 
-        {error && <p className="form-error">{sayError(error, lang)}</p>}
-        {message && <p className="form-success">{say(message, lang)}</p>}
-
-        <form onSubmit={createOrder} style={{ display: 'grid', gap: 14, marginTop: 18 }}>
-          <h3>{sq ? 'Urdhër i ri pune' : 'New work order'}</h3>
-          <div className="form-grid">
+      {showForm && <div className="modal-backdrop"><div className="modal order-modal" role="dialog" aria-modal="true">
+        <div className="modal-head"><h2>{sq ? 'Urdhër i ri pune' : 'New work order'}</h2><button type="button" className="icon-btn" aria-label={sq ? 'Mbyll' : 'Close'} onClick={() => setShowForm(false)}><X /></button></div>
+        {error && <p role="alert" className="form-error">{sayError(error, lang)}</p>}
+        <form onSubmit={createOrder} className="order-form">
+                    <div className="form-grid">
             <label style={labelStyle}>
               {sq ? 'Automjeti' : 'Vehicle'}
               <select style={inputStyle} value={vehicleId} onChange={e => setVehicleId(e.target.value)} required>
@@ -323,6 +434,14 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
                 {technicians.map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}
               </select>
             </label>
+
+            {plans.length > 0 && <label style={labelStyle}>
+              {sq ? 'Plani i mirëmbajtjes (opsional)' : 'Maintenance plan (optional)'}
+              <select style={inputStyle} value={planId} onChange={e => { const plan = plans.find(p => p.id === e.target.value); setPlanId(e.target.value); if (plan && !title.trim()) setTitle(plan.name); }}>
+                <option value="">{sq ? 'Pa plan' : 'No plan'}</option>
+                {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>}
 
             <label style={labelStyle}>
               {sq ? 'Titulli i punës' : 'Job title'}
@@ -369,6 +488,7 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
 
           <label style={labelStyle}>
             {sq ? 'Lista e kontrolleve (një pikë për rresht)' : 'Checklist (one item per line)'}
+            <span className="presets">{presets.map(([a, b, lines]) => <button type="button" className="secondary-btn" key={a} onClick={e => { e.preventDefault(); const have = checklistText.split('\n').map(x => x.trim()).filter(Boolean); setChecklistText([...have, ...lines.map(l => say(l, lang)).filter(l => !have.includes(l))].join('\n')); }}>+ {sq ? a : b}</button>)}</span>
             <textarea style={inputStyle} rows={4} value={checklistText} onChange={e => setChecklistText(e.target.value)} placeholder={sq ? 'Kontrollo frenat\nKontrollo vajin\nKontrollo gomat' : 'Check brakes\nCheck oil\nCheck tires'} required />
           </label>
 
@@ -378,73 +498,47 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
             </button>
           </div>
         </form>
-      </section>
-
-      <section className="panel table-panel" style={{ padding: 20 }}>
-        <div className="panel-head">
-          <div>
-            <h2>{sq ? 'Lista e urdhrave' : 'Work order list'}</h2>
-            <p>{sq ? 'Urdhrat dhe gjendja e tyre aktuale.' : 'Orders and their current status.'}</p>
-          </div>
-        </div>
-
-        {loading ? <p>{sq ? 'Duke ngarkuar…' : 'Loading…'}</p> :
-          orders.length === 0 ? <p className="empty-note">{sq ? 'Nuk ka ende urdhra pune.' : 'No work orders yet.'}</p> :
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{sq ? 'Urdhri' : 'Order'}</th>
-                  <th>{sq ? 'Automjeti' : 'Vehicle'}</th>
-                  <th>{sq ? 'Puna' : 'Job'}</th>
-                  <th>{sq ? 'Tekniku' : 'Technician'}</th>
-                  <th>{sq ? 'Statusi' : 'Status'}</th>
-                  <th>{sq ? 'Veprimi' : 'Action'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map(order => (
-                  <tr key={order.id}>
-                    <td>{order.order_number}</td>
-                    <td>{order.vehicles?.registration || '—'}</td>
-                    <td>{say(order.title, lang)}</td>
-                    <td>{order.technician_name || '—'}</td>
-                    <td>{statusLabel(order)}</td>
-                    <td>
-                      <button type="button" className="text-btn" onClick={() => { void openOrder(order); }}>
-                        {sq ? 'Shiko' : 'View'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        }
-      </section>
+      </div></div>}
 
       {selected && (
-        <div role="dialog" aria-modal="true" style={{
-          position: 'fixed', inset: 0, zIndex: 1000, background: '#0009',
-          display: 'grid', placeItems: 'center', padding: 18
-        }}>
-          <section className="panel" style={{
-            width: 'min(700px, 100%)', maxHeight: '90vh', overflowY: 'auto', padding: 22
-          }}>
-            <div className="panel-head">
+        <div role="dialog" aria-modal="true" aria-label={selected.order_number} className="order-backdrop" onClick={e => { if (e.target === e.currentTarget) setSelected(null); }}>
+          <section className="panel order-window">
+            <div className="panel-head order-head">
               <div>
-                <div className="eyebrow">{selected.order_number}</div>
-                <h2>{say(selected.title, lang)}</h2>
-                <p>{selected.vehicles?.registration || '—'} · {selected.technician_name || '—'}</p>
+                <h2>{selected.vehicles?.registration || '—'} <small>{selected.vehicles?.make} {selected.vehicles?.model}</small></h2>
+                <p>{say(selected.title, lang)} · {selected.order_number} · {selected.technician_name || (sq ? 'Pa teknik' : 'No technician')}</p>
               </div>
               <button type="button" className="secondary-btn" onClick={() => setSelected(null)}>
                 {sq ? 'Mbyll' : 'Close'}
               </button>
             </div>
 
-            <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>
-              <p><strong>{sq ? 'Statusi:' : 'Status:'}</strong> {statusLabel(selected)}</p>
-              {selected.source_inspection_id ? (
+            <div className="order-body">
+              {quoted(selected) && road(selected) ? <>
+                <StageTrack stage={road(selected)} early={selected.status === 'open'} />
+                <p className="next-step"><b>{sq ? 'Hapi i radhës' : 'Next step'}</b> {stageNext(road(selected), lang)}</p>
+              </> : <p><strong>{sq ? 'Statusi:' : 'Status:'}</strong> {statusLabel(selected)}</p>}
+              {selected.ready_at && !selected.handed_over_at && selected.vehicles?.stage === 'ready' &&
+                <button type="button" className="primary-btn hand-over" disabled={saving} onClick={() => void handOver(selected)}>{sq ? 'Automjeti u dorëzua' : 'Vehicle handed over'}</button>}
+              {selected.cancel_reason && <p><strong>{sq ? 'Arsyeja e anulimit:' : 'Cancellation reason:'}</strong> {selected.cancel_reason}</p>}
+              {selected.technician_submitted_at && <dl className="order-section order-facts">
+                <div><dt>{sq ? 'Zgjidhja' : 'Resolution'}</dt><dd>{selected.resolution || '—'}</dd></div>
+                <div><dt>{sq ? 'Shënimet e teknikut' : 'Technician notes'}</dt><dd>{selected.technician_notes || '—'}</dd></div>
+                <div><dt>{sq ? 'Kilometrazhi në dalje' : 'Odometer out'}</dt><dd>{selected.odometer_out ?? '—'}</dd></div>
+              </dl>}
+              {!!selected.remaining_codes?.length && <p><strong>{sq ? 'Kode të mbetura pas riparimit:' : 'Codes remaining after the repair:'}</strong> {selected.remaining_codes.join(', ')}</p>}
+              {selected.technician_submitted_at && <>
+                <JobFiles key={`files-${selected.id}`} order={selected} inspectionId={selected.source_inspection_id} editable={false} />
+              </>}
+              {selected.technician_submitted_at && selected.status === 'in_progress' && <ClosingPanel key={`close-${selected.id}`} order={selected} saving={saving}
+                onReturn={() => void returnOrder(selected)}
+                onClosed={followUp => void finish(followUp
+                  ? (sq ? 'Puna u mbyll. Puna vijuese pret ofertën.' : 'Job closed. The follow-up job is waiting for a quote.')
+                  : (sq ? 'Puna u mbyll. Automjeti është gati për dorëzim, nëse nuk ka punë tjetër.' : 'Job closed. The vehicle is ready for pickup, if it has no other work.'))} />}
+              {(selected.parts_waiting_since || selected.second_visit_at) && <>
+                <PartsPause key={`pause-${selected.id}-${selected.parts_waiting_since}-${selected.second_visit_at}-${selected.status}`} order={selected} admin onChanged={() => void refreshSelected()} />
+              </>}
+              {selected.source_inspection_id && selected.evaluation?.length ? null : selected.source_inspection_id ? (
                 <div>
                   <strong>{sq ? 'Gjetjet nga inspektimi:' : 'Inspection findings:'}</strong>
                   {findingsLoading ? <p>{sq ? 'Duke ngarkuar...' : 'Loading...'}</p> : null}
@@ -463,24 +557,16 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
               ) : (
                 <p><strong>{sq ? 'Ankesa:' : 'Complaint:'}</strong> {say(selected.complaint, lang) || '—'}</p>
               )}
-              {selected.source_inspection_id && <div style={{ whiteSpace: 'pre-line' }}><strong>{sq ? 'Raporti i plotë (defekte, DTC, pjesë):' : 'Full report (defects, DTC, parts):'}</strong><br />{say(selected.complaint, lang)}</div>}
-              <OrderExtras key={selected.id} orderId={selected.id} inspectionId={selected.source_inspection_id} />
-              <p><strong>{sq ? 'Udhëzimet:' : 'Instructions:'}</strong> {say(selected.procedure_instructions, lang) || '—'}</p>
-
-              <p><strong>{sq ? 'Zgjidhja:' : 'Resolution:'}</strong> {selected.resolution || '—'}</p>
-              <p><strong>{sq ? 'Shënimet e teknikut:' : 'Technician notes:'}</strong> {selected.technician_notes || '—'}</p>
-              <p><strong>{sq ? 'Kilometrazhi në dalje:' : 'Odometer out:'}</strong> {selected.odometer_out ?? '—'}</p>
-              <div>
-                <strong>{sq ? 'Lista e kontrolleve:' : 'Checklist:'}</strong>
-                <ul>
-                  {(selected.checklist || []).map(item => (
-                    <li key={item.id}>{item.done ? '✓' : '○'} {say(item.text, lang)}</li>
-                  ))}
-                </ul>
-              </div>
+              {quoted(selected) ? <>
+                <Evaluation findings={selected.evaluation} />
+                <QuoteEditor key={selected.id} order={selected} onChanged={() => { setSelected(null); setMessage(sq ? 'Oferta u pranua. Puna iu dërgua teknikut.' : 'Quote accepted. The job was sent to the technician.'); void load(); }} />
+              </> : <OrderExtras key={selected.id} orderId={selected.id} />}
+              {!selected.technician_submitted_at && <>
+                <JobFiles key={`files-${selected.id}`} order={selected} inspectionId={selected.source_inspection_id} editable={false} />
+              </>}
               {selected.status === 'open' && (
-                <div style={{ display: 'grid', gap: 10, padding: 14, border: '1px solid var(--border, #39433d)', borderRadius: 10 }}>
-                  <strong>{sq ? 'Caktimi dhe miratimi' : 'Assignment and approval'}</strong>
+                <div className="order-section assign-panel">
+                  <strong>{quoted(selected) ? (sq ? 'Tekniku' : 'Technician') : (sq ? 'Caktimi dhe miratimi' : 'Assignment and approval')}</strong>
                   <label style={labelStyle}>
                     {sq ? 'Tekniku përgjegjës' : 'Assigned technician'}
                     <select
@@ -497,26 +583,28 @@ export default function WorkOrders({ lang, vehicles }: { lang: Lang; vehicles: V
                   <button
                     type="button"
                     className="primary-btn"
-                    disabled={saving || !selectedAssignedTo}
+                    disabled={saving || !selectedAssignedTo || (quoted(selected) && selectedAssignedTo === selected.assigned_to)}
                     onClick={() => void approveOpenOrder(selected)}
                   >
                     {saving
                       ? (sq ? 'Duke ruajtur…' : 'Saving…')
-                      : (sq ? 'Cakto dhe mirato' : 'Assign and approve')}
+                      : quoted(selected) ? (sq ? 'Ndrysho teknikun' : 'Change technician') : (sq ? 'Cakto dhe mirato' : 'Assign and approve')}
                   </button>
                 </div>
               )}
 
-              {selected.technician_submitted_at && (
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button type="button" className="primary-btn" disabled={saving} onClick={() => void reviewOrder(selected, true)}>
-                    {sq ? 'Mirato dhe mbyll' : 'Approve and complete'}
-                  </button>
-                  <button type="button" className="secondary-btn" disabled={saving} onClick={() => void reviewOrder(selected, false)}>
-                    {sq ? 'Ktheje për korrigjim' : 'Return for correction'}
-                  </button>
-                </div>
-              )}
+              {!selected.parts_waiting_since && !selected.second_visit_at && <>
+                <PartsPause key={`pause-${selected.id}-${selected.parts_waiting_since}-${selected.second_visit_at}-${selected.status}`} order={selected} admin onChanged={() => void refreshSelected()} />
+              </>}
+              {selected.source_inspection_id && <details className="order-section"><summary>{sq ? 'Raporti i plotë (defekte, DTC, pjesë)' : 'Full report (defects, DTC, parts)'}</summary><p style={{ whiteSpace: 'pre-line' }}>{say(selected.complaint, lang)}</p></details>}
+              {!!watched.length && <div className="order-section"><strong>{sq ? 'Për t’u ndjekur' : 'To monitor'}</strong><ul className="tick-list">{watched.map(w => <li key={w.id}><b>•</b><span>{say(w.label, lang)}{(w.measurement || w.comment) && <small className="tick-note">{[w.measurement, w.comment].filter(Boolean).join(' · ')}</small>}</span></li>)}</ul></div>}
+              <JobParts key={`parts-${selected.id}-${selected.status}`} orderId={selected.id} admin editable={!['completed', 'cancelled'].includes(selected.status)} />
+              <details className="order-section" open={((selected.checklist || []) as CheckItem[]).some(i => i.state === 'problem' || i.note)}><summary>{sq ? 'Udhëzimet dhe lista e kontrolleve' : 'Instructions and checklist'}</summary>
+                <p>{say(selected.procedure_instructions, lang) || '—'}</p>
+                <JobChecklist items={(selected.checklist || []) as CheckItem[]} />
+              </details>
+              {!['completed', 'cancelled'].includes(selected.status) &&
+                <button type="button" className="secondary-btn order-cancel" disabled={saving} onClick={() => void cancelOrder(selected)}>{sq ? 'Anulo urdhrin' : 'Cancel order'}</button>}
             </div>
           </section>
         </div>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 type Row = Record<string, string>;
-export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD' };
+export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string };
 const num = (s: string) => (s === '' || s == null ? null : Number(s));
 const str = (x: unknown) => (x == null ? '' : String(x));
 const day = (x: unknown) => (x ? String(x).slice(0, 10) : '');
@@ -43,12 +43,13 @@ const maps: Record<string, Map> = {
       km: str(d.odometer),
       next: day(d.next_due),
       cost: str(d.labour_cost),
-      partsCost: str(d.parts_cost)
+      partsCost: str(d.parts_cost),
+      order: str(d.work_order_id)
     }) },
   workOrders: { table: 'work_orders', order: 'created_at',
     to: (r, id) => ({ vehicle_id: id(r.vehicle), title: r.title, technician_name: r.tech, opened_at: r.date || undefined, status: (woStatus as any)[r.status] || 'open', labour_cost: Number(r.cost) || 0 }),
     ins: () => ({ order_number: 'WO-' + Date.now().toString() }),
-    from: (d, p) => ({ id: d.id, vehicle: p(d.vehicle_id), title: d.title, tech: str(d.technician_name), date: day(d.opened_at), status: (swap(woStatus) as any)[d.status] || 'open', cost: str(d.labour_cost) }) },
+    from: (d, p) => ({ id: d.id, vehicle: p(d.vehicle_id), title: d.title, tech: str(d.technician_name), date: day(d.opened_at), status: (swap(woStatus) as any)[d.status] || 'open', cost: str(Number(d.labour_cost) + Number(d.parts_cost)) }) },
   diagnostics: { table: 'diagnostic_records', order: 'observed_at',
     to: (r, id) => ({ vehicle_id: id(r.vehicle), fault_code: r.code, description: r.title, observed_at: r.date || undefined, status: (dgStatus as any)[r.status] || 'open' }),
     from: (d, p) => ({ id: d.id, vehicle: p(d.vehicle_id), code: str(d.fault_code), title: str(d.description), date: day(d.observed_at), status: (swap(dgStatus) as any)[d.status] || 'open' }) },
@@ -106,7 +107,7 @@ export function useVehicles() {
       if (error) throw error;
       const names: Record<string, string> = Object.fromEntries((cs || []).map((c: any) => [c.id, c.name]));
       const back: Record<string, V['status']> = { active: 'Operational', maintenance: 'Maintenance', inactive: 'Archived', sold: 'Archived' };
-      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: d.notes || 'Not scheduled', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY' })));
+      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: d.notes || 'Not scheduled', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, stage_detail: d.stage_detail || undefined })));
     } catch (error) {
       console.error('Vehicle loading failed:', error);
       setVehicles([]);
@@ -115,18 +116,19 @@ export function useVehicles() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
-  const add = async (v: Omit<V, 'id'>) => {
+  const add = async (v: Omit<V, 'id'>, technicianId: string) => {
     if (!supabase) return 'Supabase is not configured.';
     const o = await org(); let cid: string | null = null;
     if (v.customer) {
       const { data: c } = await supabase.from('customers').select('id').eq('name', v.customer).maybeSingle();
       cid = c?.id ?? (await supabase.from('customers').insert({ organization_id: o, name: v.customer }).select('id').single()).data?.id ?? null;
     }
-    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: cid, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY' });
+    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: cid, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY', intake_technician_id: technicianId });
     if (error) return error.code === '23505' ? 'This plate or VIN already exists.' : error.message;
     await load(); return '';
   };
-  const update = async (id: string, v: Omit<V, 'id'>) => {
+  // Without a status, the vehicle keeps the one it has.
+  const update = async (id: string, v: Omit<V, 'id' | 'status'> & { status?: V['status'] }) => {
     if (!supabase) return 'Supabase is not configured.';
     try {
       const o = await org();
@@ -156,7 +158,7 @@ export function useVehicles() {
         model_year: v.year,
         engine: v.engine,
         current_odometer: v.km,
-        status: vStatus[v.status],
+        ...(v.status ? { status: vStatus[v.status] } : {}),
         vin: v.vin.trim() || null,
         usage_category: v.usage_category || 'CITY'
       }).eq('id', id);
@@ -178,7 +180,7 @@ export function useVehicles() {
     return '';
   };
 
-  return { vehicles, loaded, add, update, archive };
+  return { vehicles, loaded, add, update, archive, reload: load };
 }
 
 export type Alert = {
@@ -293,152 +295,3 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
 
   return al;
 }
-
-
-
-export type Driver = {
-  id: string;
-  first_name: string;
-  last_name: string;
-  phone: string;
-  email: string;
-  license_number: string;
-  license_category: string;
-  license_expiry: string;
-  hired_on: string;
-  current_vehicle_id: string;
-  status: 'active' | 'inactive' | 'archived';
-  notes: string;
-};
-
-export function useDrivers() {
-  const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    if (!supabase) {
-      setError('Supabase is not configured.');
-      return;
-    }
-
-    const { data, error: e } = await supabase
-      .from('drivers')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (e) {
-      setError(e.message);
-      return;
-    }
-
-    setDrivers((data || []).map((d: any) => ({
-      id: d.id,
-      first_name: d.first_name || '',
-      last_name: d.last_name || '',
-      phone: d.phone || '',
-      email: d.email || '',
-      license_number: d.license_number || '',
-      license_category: d.license_category || '',
-      license_expiry: d.license_expiry || '',
-      hired_on: d.hired_on || '',
-      current_vehicle_id: d.current_vehicle_id || '',
-      status: d.status || 'active',
-      notes: d.notes || ''
-    })));
-
-    setError('');
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const add = async (driver: Omit<Driver, 'id'>) => {
-    if (!supabase) return 'Supabase is not configured.';
-
-    try {
-      const organization_id = await org();
-      const { error: e } = await supabase.from('drivers').insert({
-        ...driver,
-        organization_id,
-        current_vehicle_id: driver.current_vehicle_id || null,
-        license_number: driver.license_number.trim() || null,
-        license_expiry: driver.license_expiry || null,
-        hired_on: driver.hired_on || null
-      });
-
-      if (e) {
-        const message = e.code === '23505'
-          ? 'This license number already exists.'
-          : e.message;
-        setError(message);
-        return message;
-      }
-
-      await load();
-      return '';
-    } catch (e: any) {
-      const message = e?.message || 'Error saving driver.';
-      setError(message);
-      return message;
-    }
-  };
-
-  const update = async (id: string, driver: Omit<Driver, 'id'>) => {
-    if (!supabase) return 'Supabase is not configured.';
-
-    const { error: e } = await supabase.from('drivers').update({
-      ...driver,
-      current_vehicle_id: driver.current_vehicle_id || null,
-      license_number: driver.license_number.trim() || null,
-      license_expiry: driver.license_expiry || null,
-      hired_on: driver.hired_on || null,
-      updated_at: new Date().toISOString()
-    }).eq('id', id);
-
-    if (e) {
-      const message = e.code === '23505'
-        ? 'This license number already exists.'
-        : e.message;
-      setError(message);
-      return message;
-    }
-
-    await load();
-    return '';
-  };
-
-  const archive = async (id: string) => {
-    if (!supabase) return 'Supabase is not configured.';
-
-    const { error: e } = await supabase
-      .from('drivers')
-      .update({ status: 'archived', updated_at: new Date().toISOString() })
-      .eq('id', id);
-
-    if (e) return e.message;
-    await load();
-    return '';
-  };
-
-  const restore = async (id: string) => {
-    if (!supabase) return 'Supabase is not configured.';
-
-    const { error: e } = await supabase
-      .from('drivers')
-      .update({ status: 'active', updated_at: new Date().toISOString() })
-      .eq('id', id);
-
-    if (e) return e.message;
-    await load();
-    return '';
-  };
-
-  return { drivers, add, update, archive, restore, error, reload: load };
-}
-
-
-
-
-
-

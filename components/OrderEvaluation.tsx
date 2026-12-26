@@ -1,0 +1,114 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { dateText, numberLocale, say, sayError, severityText, useLang } from '@/lib/language';
+
+export type Finding = { kind: 'defect' | 'dtc'; source: string; category?: string | null; severity: string | null; comment: string; steps_sq: string | null; steps_en: string | null };
+type Line = { id: string; item_type: 'part' | 'labour' | 'other'; description: string; description_en: string | null; quantity: number; unit_price: number };
+type Quote = { id: string; status: string; total: number; client_name: string | null; client_note: string | null; expires_at: string; responded_at: string | null };
+
+/** Findings with the matching repair guide. Shown to the admin and the technician. */
+export function Evaluation({ findings }: { findings: Finding[] | null | undefined }) {
+  const [lang] = useLang();
+  const sq = lang === 'sq';
+  if (!findings?.length) return null;
+  return <div>
+    <strong>{sq ? 'Vlerësimi dhe udhëzuesi i riparimit' : 'Evaluation and repair guide'}</strong>
+    {findings.map((f, n) => {
+      const steps = sq ? f.steps_sq || f.steps_en : f.steps_en || f.steps_sq;
+      return <div key={n} style={{ borderLeft: `3px solid ${f.severity === 'critical' ? '#dc8879' : '#c49a5b'}`, padding: '4px 12px', margin: '10px 0' }}>
+        <b>{say(f.source, lang)}</b>{f.kind === 'dtc' && f.category && ` · ${f.category}`}{f.severity && ` · ${severityText(f.severity, lang)}`}{f.comment && ` · ${f.comment}`}
+        <p style={{ margin: '4px 0', whiteSpace: 'pre-line' }}>{steps || (sq ? 'Nuk ka udhëzues për këtë gjetje.' : 'No guide for this finding.')}</p>
+      </div>;
+    })}
+  </div>;
+}
+
+/** Prices, private client link and the client's answer. Admin only. */
+export function QuoteEditor({ order, onChanged }: { order: { id: string; status: string }; onChanged: () => void }) {
+  const [lang] = useLang();
+  const sq = lang === 'sq';
+  const [lines, setLines] = useState<Line[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [link, setLink] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const open = order.status === 'open';
+  const money = (n: number) => n.toLocaleString(numberLocale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const load = useCallback(async () => {
+    const [a, b] = await Promise.all([
+      supabase!.from('work_order_items').select('id,item_type,description,description_en,quantity,unit_price').eq('work_order_id', order.id).order('item_type', { ascending: false }).order('description'),
+      supabase!.from('quotes').select('id,status,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'replaced').order('created_at', { ascending: false }).limit(1),
+    ]);
+    if (a.error || b.error) return setMsg((a.error || b.error)!.message);
+    setLines((a.data || []) as Line[]); setRemoved([]); setQuote((b.data?.[0] as Quote) || null);
+  }, [order.id]);
+  useEffect(() => { void load(); }, [load]);
+
+  const edit = (n: number, patch: Partial<Line>) => { setLink(''); setLines(a => a.map((x, i) => i === n ? { ...x, ...patch } : x)); };
+  const store = async () => {
+    const rows = lines.filter(x => x.description.trim());
+    if (rows.some(x => !(Number(x.quantity) > 0) || !(Number(x.unit_price) >= 0))) throw new Error(sq ? 'Kontrolloni sasitë dhe çmimet.' : 'Check the quantities and prices.');
+    if (removed.length) { const r = await supabase!.from('work_order_items').delete().in('id', removed); if (r.error) throw r.error; }
+    const { data: org, error } = await supabase!.from('work_orders').select('organization_id').eq('id', order.id).single();
+    if (error) throw error;
+    for (const x of rows) {
+      const body = { item_type: x.item_type, description: x.description.trim(), description_en: x.description_en, quantity: Number(x.quantity), unit_price: Number(x.unit_price) };
+      const r = x.id ? await supabase!.from('work_order_items').update(body).eq('id', x.id)
+        : await supabase!.from('work_order_items').insert({ ...body, work_order_id: order.id, organization_id: org.organization_id }).select('id').single();
+      if (r.error) throw r.error;
+      if (!x.id) x.id = (r.data as { id: string }).id; // a retry must not add the line twice
+    }
+  };
+  const act = async (work: () => Promise<string>) => {
+    setBusy(true); setMsg('');
+    try { const done = await work(); await load(); setMsg(done); } catch (e: any) { setMsg(e?.message || 'Error'); }
+    setBusy(false);
+  };
+  const send = () => act(async () => {
+    await store();
+    const r = await supabase!.rpc('create_quote_link', { p_order: order.id });
+    if (r.error) throw r.error;
+    setLink(`${location.origin}/quote/${r.data}`);
+    return sq ? 'Lidhja u krijua. Dërgojani klientit; e plota shfaqet vetëm tani.' : 'Link created. Send it to the client; it is only shown now.';
+  });
+  const byPhone = () => act(async () => {
+    if (!confirm(sq ? 'Klienti e ka pranuar ofertën me telefon ose mesazh?' : 'Has the client accepted the quote by phone or message?')) return '';
+    await store();
+    const r = await supabase!.from('work_orders').update({ client_confirmed_at: new Date().toISOString(), status: 'approved' }).eq('id', order.id).eq('status', 'open').select('id');
+    if (r.error) throw r.error;
+    onChanged(); return '';
+  });
+
+  const total = lines.reduce((n, x) => n + (Number(x.quantity) || 0) * (Number(x.unit_price) || 0), 0);
+  const state = !quote ? '' : quote.status === 'accepted' ? (sq ? 'Klienti e pranoi ofertën' : 'The client accepted the quote')
+    : quote.status === 'declined' ? (sq ? 'Klienti e refuzoi ofertën' : 'The client declined the quote')
+    : new Date(quote.expires_at) < new Date() ? (sq ? 'Oferta ka skaduar' : 'The quote has expired') : (sq ? 'Në pritje të klientit' : 'Waiting for the client');
+
+  return <div className="quote-editor">
+    <strong>{sq ? 'Oferta (EUR)' : 'Quote (EUR)'}</strong>
+    {quote && <p className="quote-state">{state}{quote.client_name && ` · ${quote.client_name}`}{quote.responded_at && ` · ${dateText(new Date(quote.responded_at), lang, 'dateTime')}`}{quote.client_note && <><br />“{quote.client_note}”</>}</p>}
+    <div className="quote-line quote-head"><span>{sq ? 'Përshkrimi' : 'Description'}</span><span>{sq ? 'Sasia' : 'Quantity'}</span><span>{sq ? 'Çmimi' : 'Price'}</span><span>{sq ? 'Shuma' : 'Amount'}</span><span /></div>
+    {lines.map((x, n) => <div className="quote-line" key={x.id || `new-${n}`}>
+      <input aria-label={sq ? 'Përshkrimi' : 'Description'} disabled={!open} value={sq ? x.description : x.description_en || x.description}
+        onChange={e => edit(n, sq ? { description: e.target.value } : x.description_en ? { description_en: e.target.value } : { description: e.target.value })} />
+      <input aria-label={sq ? 'Sasia' : 'Quantity'} disabled={!open} type="number" min="0.01" step="any" value={x.quantity} onChange={e => edit(n, { quantity: e.target.value as any })} />
+      <input aria-label={sq ? 'Çmimi' : 'Price'} disabled={!open} type="number" min="0" step="0.01" value={x.unit_price} onChange={e => edit(n, { unit_price: e.target.value as any })} />
+      <b>{money((Number(x.quantity) || 0) * (Number(x.unit_price) || 0))}</b>
+      {open ? <button type="button" className="text-btn" aria-label={sq ? 'Hiq rreshtin' : 'Remove line'} onClick={() => { setLink(''); if (x.id) setRemoved(a => [...a, x.id]); setLines(a => a.filter((_, i) => i !== n)); }}>×</button> : <span />}
+    </div>)}
+    <p><strong>{sq ? 'Totali' : 'Total'}: {money(total)} EUR</strong></p>
+    {open && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {([['part', sq ? '+ Pjesë' : '+ Part'], ['labour', sq ? '+ Punë' : '+ Labour']] as const).map(([type, label]) =>
+        <button key={type} type="button" className="secondary-btn" onClick={() => setLines(a => [...a, { id: '', item_type: type, description: '', description_en: null, quantity: 1, unit_price: 0 }])}>{label}</button>)}
+      <button type="button" className="secondary-btn" disabled={busy} onClick={() => void act(async () => { await store(); return sq ? 'Oferta u ruajt.' : 'Quote saved.'; })}>{sq ? 'Ruaj ofertën' : 'Save quote'}</button>
+      <button type="button" className="primary-btn" disabled={busy || !(total > 0)} onClick={() => void send()}>{sq ? 'Konfirmo dhe krijo lidhjen e klientit' : 'Confirm and create client link'}</button>
+      <button type="button" className="secondary-btn" disabled={busy || !(total > 0)} onClick={() => void byPhone()}>{sq ? 'Pranuar me telefon' : 'Accepted by phone'}</button>
+    </div>}
+    {link && <div className="quote-link"><input readOnly aria-label={sq ? 'Lidhja e klientit' : 'Client link'} value={link} onFocus={e => e.target.select()} />
+      <button type="button" className="primary-btn" onClick={() => void navigator.clipboard.writeText(link).then(() => setMsg(sq ? 'Lidhja u kopjua.' : 'Link copied.'), () => setMsg(sq ? 'Zgjidhni lidhjen dhe kopjojeni.' : 'Select the link and copy it.'))}>{sq ? 'Kopjo' : 'Copy'}</button></div>}
+    {msg && <p role="status">{sayError(msg, lang)}</p>}
+  </div>;
+}

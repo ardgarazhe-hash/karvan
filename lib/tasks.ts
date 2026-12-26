@@ -1,0 +1,113 @@
+'use client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { supabase } from './supabase';
+import type { Alert } from './db';
+import type { JobPart } from './stock';
+
+/** Where a notification leads: the record, and the part of it to work on. */
+const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'plans' | 'stock'; id: string; focus?: string };
+/** One next step. "mine" means the signed-in person has to act; the others are for information. */
+export type Task = { key: string; vehicleId: string; plate: string; step: string; detail?: string; mine: boolean; ring: boolean; target: Target };
+
+const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; };
+
+async function loadTasks(admin: boolean): Promise<Task[] | null> {
+  const sb = supabase!;
+  const [w, i, q, v] = await Promise.all([
+    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,second_visit_at,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
+      .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
+    sb.from('inspections').select('id,vehicle_id,performed_by,vehicles(registration)').neq('status', 'closed'),
+    admin ? sb.from('quotes').select('work_order_id,status,expires_at').neq('status', 'replaced').order('created_at', { ascending: false }) : null,
+    admin ? sb.from('vehicles').select('id,registration,stage,stage_detail').in('stage', ['codes', 'unrepaired']).not('status', 'in', '(inactive,sold)') : null,
+  ]);
+  if (w.error || i.error || q?.error || v?.error) return null;
+  const tasks: Task[] = [];
+  const today = endOfToday();
+
+  // Stock is extra information: the job steps still show if it cannot be read.
+  const [needed, late] = admin ? await Promise.all([sb.rpc('job_parts_status'), sb.from('part_orders').select('id,supplier,expected_at').eq('status', 'ordered').lt('expected_at', localDate())]) : [null, null];
+  const needs = ((needed?.data || []) as JobPart[]).filter(n => n.counted && n.state !== 'used');
+  for (const o of (late?.data || []) as any[])
+    tasks.push({ key: `${o.id}:delivery_late:${o.expected_at}`, vehicleId: '', plate: o.supplier, step: 'delivery_late', detail: `${o.expected_at}T12:00:00`, mine: true, ring: true, target: { kind: 'stock', id: o.id, focus: 'incoming' } });
+  for (const id of new Set(needs.filter(n => ['unlinked', 'to_order'].includes(n.state)).map(n => n.work_order_id))) {
+    const first = needs.find(n => n.work_order_id === id)!;
+    tasks.push({ key: `${id}:order_parts`, vehicleId: '', plate: first.plate, step: 'order_parts', mine: true, ring: true, target: { kind: 'stock', id, focus: 'need' } });
+  }
+
+  for (const o of (w.data || []) as any[]) {
+    const add = (step: string, mine: boolean, focus: string, detail?: string, ring = mine, kind: Target['kind'] = 'order') =>
+      tasks.push({ key: `${o.id}:${step}`, vehicleId: o.vehicle_id, plate: o.vehicles?.registration || '—', step, detail, mine, ring, target: { kind, id: o.id, focus } });
+    const visit = o.second_visit_at && new Date(o.second_visit_at);
+
+    if (['completed', 'cancelled'].includes(o.status)) {
+      if (admin && o.vehicles?.stage === 'ready' && !tasks.some(t => t.step === 'ready' && t.vehicleId === o.vehicle_id)) add('ready', true, '.hand-over');
+      continue;
+    }
+    if (o.status === 'draft') { if (admin) add('assign', true, '', o.appointment_at, true, 'assign'); continue; }
+    if (o.technician_submitted_at) { add('final_check', admin, admin ? '.closing-panel' : ''); continue; }
+
+    if (o.parts_waiting_since) {
+      const own = needs.filter(n => n.work_order_id === o.id);
+      const here = own.length > 0 && own.every(n => n.state === 'in_stock');
+      if (!visit && here) add('parts_ready', true, '.parts-panel');
+      else if (!visit) add('visit_date', admin, '.parts-panel');
+      else if (visit <= today) add('visit_today', true, '.parts-panel', o.second_visit_at);
+      else if (here) add('parts_here', true, '.parts-panel', o.second_visit_at);
+      else add('parts', false, '.parts-panel', o.second_visit_at);
+    } else if (visit && visit > today) add('visit_later', false, '.parts-panel', o.second_visit_at);
+
+    if (o.status === 'open') {
+      if (!admin) continue;
+      if (!o.source_inspection_id && !o.parent_order_id) { add('approve', true, '.assign-panel'); continue; }
+      const quote = (q?.data || []).find((x: any) => x.work_order_id === o.id) as any;
+      if (quote?.status === 'sent') {
+        if (new Date(quote.expires_at) < new Date()) add('expired', true, '.quote-editor'); else add('client', false, '.quote-editor', quote.expires_at);
+      } else add(quote?.status === 'declined' ? 'declined' : 'quote', true, '.quote-editor');
+    } else if (!o.parts_waiting_since && !(visit && visit > today)) {
+      if (o.status === 'approved' && o.appointment_at && new Date(o.appointment_at) > today) add('planned', false, '', o.appointment_at, !admin);
+      else add(o.status === 'approved' ? 'approved' : 'repair', !admin, admin ? '' : '.technician-detail', undefined, !admin || o.status === 'approved');
+    }
+  }
+  for (const x of (i.data || []) as any[]) {
+    if (!admin && !x.performed_by) continue;
+    const step = x.performed_by ? 'inspection' : 'inspector';
+    tasks.push({ key: `${x.id}:${step}`, vehicleId: x.vehicle_id, plate: x.vehicles?.registration || '—', step, mine: admin ? !x.performed_by : true, ring: admin ? !x.performed_by : true,
+      target: { kind: 'inspection', id: x.id } });
+  }
+  // Also extra information. A technician sees reports of the vehicles assigned to them.
+  const said = await sb.from('driver_reports').select('id,vehicle_id,inspection_id,can_drive,created_at,vehicles(registration)').is('handled_at', null).order('created_at', { ascending: false });
+  for (const x of (said.data || []) as any[]) {
+    if (!admin && !x.inspection_id) continue;
+    tasks.push({ key: `${x.id}:driver_report:${x.inspection_id ? 'inspection' : ''}`, vehicleId: x.vehicle_id, plate: x.vehicles?.registration || '—', step: x.can_drive ? 'driver_report' : 'driver_stop', detail: x.created_at, mine: !admin || !x.inspection_id, ring: true,
+      target: x.inspection_id ? { kind: 'inspection', id: x.inspection_id } : { kind: 'vehicle', id: x.vehicle_id, focus: '.driver-reports' } });
+  }
+  for (const x of (v?.data || []) as any[])
+    tasks.push({ key: `${x.id}:${x.stage}`, vehicleId: x.id, plate: x.registration, step: x.stage, detail: x.stage === 'codes' ? x.stage_detail : undefined, mine: true, ring: true, target: { kind: 'vehicle', id: x.id, focus: '.stage-panel' } });
+  return tasks;
+}
+
+/** The next steps of every job, checked again every 20 seconds and when the window is opened. */
+export function useTasks(role: string | null, section: string, services: Alert[]) {
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const active = !!role && role !== 'viewer';
+  const refresh = useCallback(async () => {
+    if (!active || !supabase) return;
+    const next = await loadTasks(role !== 'technician').catch(() => null);
+    if (next) setTasks(next);
+  }, [active, role]);
+  useEffect(() => { void refresh(); }, [refresh, section]);
+  useEffect(() => {
+    const visible = () => { if (!document.hidden) void refresh(); };
+    // Hidden tabs keep checking too, so the sound still works when another window is in front.
+    const timer = setInterval(() => void refresh(), 20000);
+    document.addEventListener('visibilitychange', visible);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
+  }, [refresh]);
+
+  const all = useMemo(() => tasks && [...tasks, ...(role === 'technician' ? [] : services.filter(a => ['overdue', 'soon', 'km_overdue', 'km_soon'].includes(a.kind)).map((a): Task => {
+    const late = a.kind.includes('overdue');
+    return { key: `service:${a.key}:${late}`, vehicleId: '', plate: a.plate, step: late ? 'service_overdue' : 'service_soon', detail: a.text, mine: late, ring: late, target: { kind: 'plans', id: a.key } };
+  }))], [tasks, services, role]);
+  return { tasks: all, refresh };
+}

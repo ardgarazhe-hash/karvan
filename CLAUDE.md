@@ -1,6 +1,6 @@
 # KARVAN Fleet Control: project instructions
 
-Fleet-management web app for KARVAN, in **Albanian and English**: vehicles, drivers, inspections, work orders, maintenance, diagnostics and costs.
+Fleet-management web app for KARVAN, in **Albanian and English**: vehicles, technicians, inspections, work orders, maintenance, diagnostics and costs.
 
 ## 1. Language: everything works in Albanian and English
 
@@ -31,16 +31,18 @@ How to apply it:
 |---|---|
 | Dashboard | Paneli kryesor |
 | Vehicle / Vehicles | Automjeti / Automjetet |
-| Driver / Drivers | Shoferi / Shoferët |
 | Customer / Customers | Klienti / Klientët |
-| Technician | Tekniku |
+| Technician / Technicians | Tekniku / Teknikët |
 | Work order / Work orders | Urdhër pune / Urdhra pune |
 | Inspection / Inspections | Inspektimi / Inspektimet |
 | Maintenance | Mirëmbajtja |
 | Diagnostics | Diagnostikimi |
-| Parts & expenses | Pjesët dhe shpenzimet |
+| Parts | Pjesët |
+| Expenses | Shpenzimet |
 | Reports | Raportet |
 | Settings | Cilësimet |
+| Repair guide | Udhëzuesi i riparimit |
+| Quote | Oferta |
 | Mileage | Kilometrazhi |
 | Plate number | Targa |
 | Save / Cancel / Close | Ruaj / Anulo / Mbyll |
@@ -58,6 +60,12 @@ Work order statuses:
 | `waiting_parts` | Në pritje të pjesëve |
 | `completed` | Përfunduar |
 | `cancelled` | Anuluar |
+
+### Look
+
+- Brand colours: antique bronze `#8B6B3D` (lighter `#cf9f68` for text), graphite `#1A1A1A`, titanium `#A7A9AC`. Always use the `Logo` component.
+- Text on screen is at least 12px, and normal text 15–16px. Printed labels have their own sizes.
+- Slogan: "Lëvizja nuk ndalet." / "Movement never stops."
 
 ## 2. Running the app
 
@@ -80,19 +88,38 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 
 | Path | Contents |
 |---|---|
-| `app/page.tsx` | Main app: navigation, dashboard, vehicles, QR labels, service calendar |
+| `app/page.tsx` | Main app: dashboard, vehicle cards, QR labels, service calendar |
 | `app/login/page.tsx` | Login |
-| `app/vehicle/[id]/page.tsx` | Opens a vehicle from its QR code |
+| `app/vehicle/[id]/page.tsx` | Opened by the QR code on a vehicle: staff go to the vehicle, a driver without an account reports a problem |
+| `components/DriverReports.tsx` | Driver reports on the vehicle card and in inspections |
+| `components/VehicleFile.tsx` | Technician's "Scan" page: the file of any scanned vehicle |
 | `components/WorkOrders.tsx` | Work orders for admins |
-| `components/TechnicianWorkOrders.tsx` | Work orders for technicians |
+| `components/TechnicianWorkOrders.tsx` | Technician workspace: grouped jobs, and one page per job |
 | `components/Inspections.tsx` | Inspections, DTC codes, parts and scanner PDFs |
+| `components/OrderEvaluation.tsx` | Evaluation with repair guide, and the quote editor with the client link |
+| `components/JobFiles.tsx` | Photos and DTC report after a repair |
+| `components/ClosingPanel.tsx` | Final check: shows what closing a job will change |
+| `components/VehicleStage.tsx` | Vehicle status badge and panel, with "Handed over" |
+| `components/TopNav.tsx` | Main menu: a bar at the top, at the bottom on phones. The app has no sidebar |
+| `components/Bell.tsx`, `lib/tasks.ts` | Notifications: the next step of every job, with sound. Each one opens the exact panel through `Target` |
+| `components/PartsPause.tsx` | Pause for parts and the second visit |
+| `components/WorkshopBoard.tsx` | Dashboard board: where every vehicle is, and which ones wait for the admin |
+| `components/Logo.tsx`, `app/icon.svg`, `public/karvan-hero.webp` | KARVAN logo, browser icon and login photo |
+| `components/RepairGuides.tsx` | Repair guide editor (admin) |
+| `app/quote/[token]/page.tsx` | Client's quote page, opened without an account |
 | `components/MaintenancePlans.tsx` | Preventive maintenance plans |
-| `components/Drivers.tsx` | Drivers |
+| `components/JobChecklist.tsx` | Checklist of a job: done, not needed or problem, with notes |
+| `components/ChecklistEditor.tsx` | The admin adds or removes inspection points |
+| `components/Stock.tsx`, `lib/stock.ts` | Parts: to order, incoming, in storage and history |
+| `components/JobParts.tsx` | Parts of one job and whether they are in stock |
+| `components/CodeScanner.tsx` | Reads barcodes with the camera (`@zxing/browser`; needs https) |
+| `components/Technicians.tsx` | Technicians: current jobs, progress and printable report. It replaced the Drivers page; the `drivers` table stays in the database |
 | `components/Module.tsx` | Shared lists: service history, diagnostics, customers, expenses, reports, settings |
-| `components/Extras.tsx` | To-do list, vehicle archive, order costs and client confirmation |
+| `components/Extras.tsx` | Vehicle archive, order costs and client confirmation |
 | `components/CircularCommandCenter.tsx` | Circular dashboard |
 | `components/LanguageSelect.tsx` | Language dropdown: Shqip / English |
 | `lib/db.ts` | Most data loading and saving |
+| `lib/obd.ts` | Reads VIN, mileage and DTC codes (`P0301` style, or any code in a DTC / Description / State / System table, such as VW `01064`) from a scanner PDF |
 | `lib/i18n.ts` | Shared interface text in both languages |
 | `lib/language.ts` | Language setting, translations of messages and stored content, dates |
 | `middleware.ts`, `lib/supabase-middleware.ts` | Redirects signed-out users to login |
@@ -101,21 +128,51 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 ## 4. Roles
 
 - **owner / admin:** full access to their own organization's data.
-- **technician:** sees only Work orders and Inspections, limited to assigned work. Can't change assignment, instructions, schedule or costs.
+- **technician:** sees only Work orders, Inspections and Scan, limited to assigned work. Scanning a vehicle also opens its file (driver reports, codes, past services), without client or prices. Can't change assignment, instructions, schedule or costs.
 - **viewer:** exists in the database but can't use the app.
 
 An account also needs an active row in `profiles`, otherwise the app refuses access.
 
 ## 5. Main workflow
 
-1. An inspection is completed and closed. A closed inspection can't be changed.
-2. If it has defects, DTC codes or recommended parts, the database creates a work order automatically.
-3. The admin records the costs and the client's confirmation. This is required before approving an order that came from an inspection.
-4. The admin assigns an active technician and approves. Instructions and at least one checklist item are required.
-5. The technician does the work, completes the whole checklist and submits it for review.
-6. The admin closes the order or returns it for correction.
+1. The admin adds a vehicle and chooses a technician. The database creates the inspection, with instructions, assigned to that technician.
+   A driver can also start this: they scan the code on the vehicle and report a problem without an account. The admin creates the inspection from the report; an inspection that is already open takes the report over.
+2. The technician scans the KARVAN code or VIN barcode on the vehicle. The database refuses any entry before that, unless the admin allows it (`allow_without_scan`). Then the technician uploads the OBD report (PDF). The app reads VIN, mileage and DTC codes, and the technician confirms them.
+3. The technician completes the checklist (OK, Monitor, Defect, Not applicable; with measurement, note and photos), marks defects and sends the inspection for review. This closes it: it can't be changed any more. The vehicle's mileage, status and empty VIN are updated.
+4. If there are defects, DTC codes or recommended parts, the database creates a work order with an evaluation and quote lines from the repair guide (`repair_guides`).
+5. The admin checks parts, enters prices and creates a private client link, valid for 14 days. Changing the quote cancels the old link.
+6. The client accepts or declines without an account. The admin can also record an acceptance by phone. Accepting approves the order and sends it to the technician.
+7. The technician completes the checklist, adds at least one photo, a new DTC report and the mileage, and submits.
+   A job can pause for parts, at the end of the inspection or later. The second visit goes on the calendar. Without a date, the admin is asked to set one.
+   Parts of a job (`job_parts`) are reserved once the client accepts. Missing ones appear under Parts → To order. Closing the job takes them from stock.
+8. The admin does the final check: closes the job or returns it for correction. Closing updates the mileage, fault codes, service history and, for a planned service, the next due date.
+9. If codes remain, the admin must choose: a follow-up job with a new quote, or accept and monitor.
+10. The vehicle becomes **Ready for pickup**. The client's link shows this and the work done. **Handed over** returns it to Operational.
 
-Orders an admin creates directly in Work orders skip steps 1–4: they are saved as `approved` with a technician already assigned.
+An order can be cancelled with a reason, for example after the client declines. The vehicle is then ready for pickup, and shows "Repair not done" afterwards until the admin accepts it or a new inspection is closed.
+
+Orders an admin creates directly in Work orders skip steps 1–6: they are saved as `approved` with a technician already assigned.
+
+### Vehicle status
+
+Automatic; never set it by hand. `vehicles.stage` says what the vehicle is waiting for, and `vehicles.status` is the summary. Show it with `StageBadge`.
+
+| `stage` | Albanian | English | `status` |
+|---|---|---|---|
+| `inspection` | Në inspektim | In inspection | `attention` |
+| `quote` | Në pritje të ofertës | Waiting for quote | `attention` |
+| `client` | Në pritje të klientit | Waiting for client | `attention` |
+| `declined` | Oferta u refuzua | Quote declined | `attention` |
+| `repair` | Në riparim | In repair | `maintenance` |
+| `parts` | Në pritje të pjesëve | Waiting for parts | `maintenance`, or `attention` before the client accepts |
+| `visit` | Vizita e dytë | Second visit | `maintenance` |
+| `final_check` | Kontrolli përfundimtar | Final check | `maintenance` |
+| `ready` | Gati për dorëzim | Ready for pickup | `maintenance` |
+| `unrepaired` | Riparimi nuk u krye | Repair not done | `attention` |
+| `codes` | Kode të mbetura | Codes remaining | `attention` |
+| `operational` | Në punë | Operational | `active` |
+
+Archived and sold vehicles are left alone. Close, cancel, hand over and monitor only through the database functions `close_work_order`, `cancel_work_order`, `pause_for_parts`, `parts_arrived`, `vehicle_returned`, `hand_over_vehicle` and `monitor_vehicle`.
 
 The database enforces these rules with triggers. Don't work around them in the interface.
 
@@ -126,11 +183,19 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Put database changes in a new numbered file in `supabase/`. Don't edit migrations that have already been run.
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql` and `019_vehicle_scan_and_driver_reports.sql` must be run in Supabase before this version of the app is used.
+- Signed-out visitors may only call `get_quote`, `respond_quote`, `get_report_vehicle` and `submit_driver_report` (at most 5 reports per vehicle per hour). Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
+
+- `supabase/reset_records.sql` is not a migration. One run deletes all vehicles, inspections, maintenance, work orders and their records.
+
+- Stock changes only through `receive_part`, `count_stock` and closing a job; each change is a row in `stock_movements`. Never write `parts.quantity` directly.
+- `job_parts` is separate from the quote lines (`work_order_items`), so stock work never changes a quote. Technicians never see purchase prices.
+- Part numbers are compared with `part_key()` / `partKey()`: spaces, dots and dashes don't matter.
 
 ## 7. Security and git
 
 - Never commit `.env.local`, and never put the Supabase service-role key in the app.
-- Never commit real customer, driver or vehicle data.
+- Never commit real customer, driver or vehicle data, including sample scanner PDFs.
 - Use git history instead of creating `.backup` or `.old` copies.
 - Repository: https://github.com/ardgarazhe-hash/karvan (branch `main`).

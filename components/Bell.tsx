@@ -1,0 +1,107 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowRight, Bell as BellIcon, Volume2, VolumeX, X } from 'lucide-react';
+import { chime, prepareChime, setSound, soundOn } from '@/lib/chime';
+import { dateText, say, useLang } from '@/lib/language';
+import type { Target, Task } from '@/lib/tasks';
+
+const steps: Record<string, [sq: string, en: string]> = {
+  assign: ['Caktoni teknikun për vizitën', 'Assign a technician to the visit'],
+  inspector: ['Caktoni teknikun për inspektimin', 'Assign a technician to the inspection'],
+  inspection: ['Inspektimi duhet plotësuar', 'The inspection needs to be completed'],
+  quote: ['Vendosni çmimet dhe dërgoni ofertën', 'Enter the prices and send the quote'],
+  client: ['Në pritje të përgjigjes së klientit', 'Waiting for the client’s answer'],
+  expired: ['Oferta skadoi: dërgoni një të re', 'The quote expired: send a new one'],
+  declined: ['Klienti e refuzoi ofertën: vendosni si të vazhdohet', 'The client declined the quote: decide what to do'],
+  approve: ['Caktoni teknikun dhe miratoni urdhrin', 'Assign a technician and approve the order'],
+  visit_date: ['Në pritje të pjesëve: caktoni datën e vizitës së dytë', 'Waiting for parts: set the date of the second visit'],
+  visit_today: ['Vizita e dytë: konfirmoni pjesët dhe automjetin', 'Second visit: confirm the parts and the vehicle'],
+  parts: ['Në pritje të pjesëve', 'Waiting for parts'],
+  parts_ready: ['Të gjitha pjesët mbërritën: caktoni vizitën e dytë', 'All parts have arrived: book the second visit'],
+  parts_here: ['Të gjitha pjesët mbërritën: konfirmojini në punë', 'All parts have arrived: confirm it on the job'],
+  order_parts: ['Porositni pjesët që mungojnë', 'Order the missing parts'],
+  delivery_late: ['Dërgesa e pjesëve është me vonesë', 'The parts delivery is late'],
+  visit_later: ['Pjesët mbërritën, pritet vizita e dytë', 'Parts are here, waiting for the second visit'],
+  planned: ['Vizitë e planifikuar', 'Planned visit'],
+  approved: ['Puna u miratua dhe pret teknikun', 'The job is approved and waiting for the technician'],
+  repair: ['Riparimi është në proces', 'The repair is in progress'],
+  final_check: ['Puna përfundoi: kontrolli përfundimtar', 'The work is done: final check'],
+  ready: ['Dorëzojani automjetin klientit', 'Hand the vehicle over to the client'],
+  codes: ['Vendosni për kodet e mbetura', 'Decide about the remaining codes'],
+  unrepaired: ['Riparimi nuk u krye: vendosni si të vazhdohet', 'Repair not done: decide what to do'],
+  driver_report: ['Shoferi raportoi një problem', 'The driver reported a problem'],
+  driver_stop: ['Shoferi raportoi: nuk është i sigurt për udhëtim', 'The driver reported: not safe to drive'],
+  service_overdue: ['Mirëmbajtja ka kaluar afatin', 'Maintenance is overdue'],
+  service_soon: ['Mirëmbajtja po afrohet', 'Maintenance is due soon'],
+};
+const REMIND = 5 * 60000;
+
+/** Next steps, with a sound when something new arrives and a reminder until it has been seen. */
+export default function Bell({ tasks, account, onOpen }: { tasks: Task[] | null; account: string; onOpen: (target: Target) => void }) {
+  const [lang] = useLang();
+  const sq = lang === 'sq';
+  const [open, setOpen] = useState(false);
+  const [sound, setSoundState] = useState(true);
+  const [seen, setSeen] = useState<Record<string, boolean>>({});
+  const [toast, setToast] = useState<Task | null>(null);
+  const known = useRef<Record<string, boolean> | null>(null);
+  const store = `karvan-seen-${account}`;
+  const text = (t: Task) => (steps[t.step] || [t.step, t.step])[sq ? 0 : 1];
+  const extra = (t: Task) => !t.detail ? '' : t.step === 'codes' ? t.detail : t.step.startsWith('service') ? say(t.detail, lang) : dateText(new Date(t.detail), lang, t.step === 'delivery_late' ? 'short' : 'dateTime');
+  const keep = (next: Record<string, boolean>) => { known.current = next; setSeen(next); try { localStorage.setItem(store, JSON.stringify(next)); } catch { /* kept until reload */ } };
+
+  useEffect(() => { setSoundState(soundOn()); return prepareChime(); }, []);
+  useEffect(() => {
+    if (!tasks) return;
+    if (!known.current) try { known.current = JSON.parse(localStorage.getItem(store) || '{}'); } catch { known.current = {}; }
+    const before = known.current!;
+    const fresh = tasks.filter(t => !(t.key in before));
+    // Steps that are over are forgotten, so a job that comes back rings again.
+    // Maintenance dates load separately, so they are never forgotten.
+    const next = Object.fromEntries([...Object.entries(before).filter(([k]) => k.startsWith('service:')), ...tasks.map(t => [t.key, before[t.key] ?? !t.ring])]);
+    if (JSON.stringify(next) !== JSON.stringify(before) || !Object.keys(seen).length) keep(next);
+    const news = fresh.filter(t => t.ring);
+    if (news.length) { setToast(news.find(t => t.mine) || news[0]); chime(); }
+  }, [tasks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const unseen = (tasks || []).filter(t => seen[t.key] === false);
+  const waiting = unseen.some(t => t.mine);
+  useEffect(() => { if (!waiting) return; const timer = setInterval(chime, REMIND); return () => clearInterval(timer); }, [waiting]);
+  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 15000); return () => clearTimeout(timer); }, [toast]);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const outside = (e: PointerEvent) => { if (!(e.target as Element).closest('.notification-wrap')) setOpen(false); };
+    document.addEventListener('keydown', key); document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', outside);
+      keep(Object.fromEntries(Object.keys(known.current || {}).map(k => [k, true]))); // the list has been read
+    };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mine = (tasks || []).filter(t => t.mine), others = (tasks || []).filter(t => !t.mine);
+  const toggle = () => { setToast(null); setOpen(!open); };
+  const go = (t: Task) => { keep({ ...known.current, [t.key]: true }); setOpen(false); setToast(null); onOpen(t.target); };
+  const row = (t: Task) => <button type="button" key={t.key} className={`notification-row ${seen[t.key] === false ? 'new' : ''} ${t.mine ? 'mine' : ''}`} onClick={() => go(t)}>
+    <b>{t.plate}</b><span>{text(t)}{extra(t) && <small>{extra(t)}</small>}</span><ArrowRight size={17} /></button>;
+
+  return <div className="notification-wrap">
+    <button type="button" className={`bell ${unseen.length ? 'ringing' : ''} ${mine.length ? 'busy' : ''}`} aria-expanded={open} onClick={toggle}
+      aria-label={sq ? `Njoftimet: ${mine.length} presin veprimin tuaj, ${unseen.length} të reja` : `Notifications: ${mine.length} waiting for you, ${unseen.length} new`}>
+      <BellIcon size={22} />{mine.length > 0 && <span className="notification-count">{mine.length > 99 ? '99+' : mine.length}</span>}</button>
+    {open && <div className="notification-menu">
+      <div className="notification-head"><b>{sq ? 'Hapat e radhës' : 'Next steps'}</b>
+        <button type="button" className="text-btn" aria-pressed={sound} onClick={() => { const on = !sound; setSound(on); setSoundState(on); if (on) chime(); }}>
+          {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}{sound ? (sq ? 'Zëri aktiv' : 'Sound on') : (sq ? 'Pa zë' : 'Sound off')}</button></div>
+      <div className="notification-list">
+        <h4>{sq ? 'Radha juaj' : 'Your turn'} ({mine.length})</h4>
+        {mine.length ? mine.map(row) : <p className="empty-note">{sq ? 'Asgjë nuk pret veprimin tuaj.' : 'Nothing is waiting for you.'}</p>}
+        {others.length > 0 && <><h4>{sq ? 'Në vazhdim te të tjerët' : 'In progress with others'} ({others.length})</h4>{others.map(row)}</>}
+      </div>
+    </div>}
+    {toast && !open && createPortal(<div className="toast" role="status"><button type="button" className="toast-open" onClick={() => go(toast)}>
+      <BellIcon size={22} /><span><b>{toast.plate}</b>{text(toast)}</span><em>{sq ? 'Hap' : 'Open'}</em></button>
+      <button type="button" className="toast-close" aria-label={sq ? 'Mbyll' : 'Close'} onClick={() => setToast(null)}><X size={18} /></button></div>, document.body)}
+  </div>;
+}
