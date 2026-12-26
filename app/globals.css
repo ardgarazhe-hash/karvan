@@ -1890,3 +1890,29 @@ body:has(.dual-orbit-stage) .toast{bottom:104px}
 .vehicle-card .car-paint .vehicle-card-top input{position:absolute;right:18px;bottom:28px;width:22px;height:22px}
 .car-hero .car-logo{top:50%;bottom:auto;transform:translate(50%,-50%);width:128px;height:128px;opacity:.85}.car-hero .car-logo.name{top:50%;bottom:auto}
 @media(max-width:700px){.car-hero .car-logo{right:16px;top:auto;bottom:20px;transform:none;width:92px;height:92px}.car-hero .car-logo.name{top:auto;bottom:24px;max-width:40%;font-size:18px}}
+
+/* Maintenance plans */
+.plan-page{display:grid;gap:16px;padding:20px}.plan-page p{margin:0}.plan-page .form-grid{margin:0}
+.plan-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.plan-head h2{margin:0;font-size:22px;flex:1}.plan-head h2 small{color:var(--muted);font-size:16px;font-weight:400}
+.plan-head .secondary-btn,.plan-add{display:inline-flex;align-items:center;gap:8px}
+.plan-state{font-style:normal;font-size:14px;font-weight:700;padding:6px 12px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.plan-state.good{color:#8fc9a6}.plan-state.wait{color:#e6bd8e}.plan-state.bad{color:#f09a90}.plan-state.off{color:#b3b5b8}
+.plan-list{display:grid;gap:10px}
+.plan-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:16px;align-items:center;text-align:left;padding:16px 18px;border:1px solid #3a3a3d;border-radius:12px;background:#1f1f20;color:inherit;font:inherit;cursor:pointer}
+.plan-card:hover,.plan-card:focus-visible{border-color:#cf9f68}.plan-card span{display:grid;gap:3px}.plan-card b{font-size:18px}.plan-card small{color:var(--muted);font-size:14px}.plan-card .late{color:#f09a90}
+.plan-ask{display:flex;gap:10px;flex-wrap:wrap;align-items:end;padding:16px;border:1px dashed #56565a;border-radius:12px}.plan-ask>b{flex-basis:100%}.plan-ask label{display:grid;gap:6px;flex:1 1 240px}
+.plan-page select,.plan-page input:not([type=checkbox]),.service-link textarea{width:100%;min-height:44px;padding:9px 11px;border:1px solid #4d4d4f;border-radius:8px;background:#181818;color:#f3f0e8;font:inherit;font-size:16px}
+.plan-rows{display:grid;gap:10px}.plan-row{display:grid;gap:10px;padding:14px 16px;border:1px solid #3a3a3d;border-radius:12px;background:#1f1f20}.plan-row.off{opacity:.6}
+.plan-name{display:flex;gap:10px;align-items:center}.plan-name>input{font-weight:700}.plan-on{display:grid;place-items:center;width:32px;height:44px;flex:none}
+.plan-page input[type=checkbox]{width:20px;height:20px;accent-color:#cf9f68;flex:none}
+.plan-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}.plan-fields label{display:grid;gap:5px;font-size:14px;color:#cfd0d2}
+.plan-next{color:#b3b5b8;font-size:14px}.plan-fuels{display:flex;gap:8px 18px;flex-wrap:wrap}.plan-fuels label,.plan-options label{display:flex;gap:8px;align-items:center;font-size:15px}
+.plan-options{display:grid;gap:12px}.plan-add{justify-self:start}.plan-error{color:#f09a90}
+.plan-page .order-section{justify-items:start}.plan-approval .service-link{width:100%}
+.service-link{display:grid;gap:10px;justify-items:start}.service-link small{color:var(--muted);font-size:14px}.service-link a.secondary-btn{display:inline-flex;align-items:center;text-decoration:none}
+.client-quote table{min-width:0}.client-quote>.panel{min-width:0}.client-quote .modal-actions{flex-wrap:wrap}
+.client-visit{margin-top:20px;padding:18px;border:1px solid #cf9f68;border-radius:12px;background:#292219}.client-visit h2{margin-top:0}.client-visit-time{font-size:21px;font-weight:700}
+.client-quote details{margin-top:14px}.client-quote summary{cursor:pointer;color:#e6bd8e}
+@media(max-width:600px){.plan-page{padding:14px}.plan-card{grid-template-columns:minmax(0,1fr) auto}.plan-card>span:nth-child(2){grid-row:2;grid-column:1/-1}.plan-fields{grid-template-columns:1fr 1fr}.plan-head h2{flex-basis:100%;order:3}}
+/* The label preview is 100 mm wide: smaller on a phone, the printed size stays the same. */
+@media screen and (max-width:480px){.vehicle-label-tools .vehicle-label-print{zoom:.72}}

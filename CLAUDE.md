@@ -108,7 +108,9 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/Logo.tsx`, `app/icon.svg`, `public/karvan-hero.webp` | KARVAN logo, browser icon and login photo |
 | `components/RepairGuides.tsx` | Repair guide editor (admin) |
 | `app/quote/[token]/page.tsx` | Client's quote page, opened without an account |
-| `components/MaintenancePlans.tsx` | Preventive maintenance plans |
+| `components/MaintenancePlans.tsx` | Maintenance plans of the vehicles, and the standard services they are made from |
+| `components/ServiceVisit.tsx`, `components/ServiceLink.tsx` | Client's appointment for a planned service, and the message with the private link |
+| `app/plan/[token]/page.tsx` | Client's maintenance plan: approves the costs and confirms the appointment, without an account |
 | `components/JobChecklist.tsx` | Checklist of a job: done, not needed or problem, with notes |
 | `components/ChecklistEditor.tsx` | The admin adds or removes inspection points |
 | `components/Stock.tsx`, `lib/stock.ts` | Parts: to order, incoming, in storage and history |
@@ -154,6 +156,18 @@ An order can be cancelled with a reason, for example after the client declines. 
 
 Orders an admin creates directly in Work orders skip steps 1–6: they are saved as `approved` with a technician already assigned.
 
+### Maintenance plans
+
+1. Closing the first inspection of a vehicle proposes a plan (`service_programs`, `maintenance_plans`) from the standard services (`service_templates`). A row for the make and model replaces the general one. General km are shortened for city use (80%) and full load (70%).
+2. The admin sets intervals, last services, prices and the technician. "Use these values for every new …" saves them for that make and model.
+3. The client approves the prices once, for 12 months, through a private link (`service_approvals`), or by phone. A new owner needs a new approval.
+4. 10 days before a service is due, the database creates one work order with every service due within 30 days of it, and proposes an appointment (9, 11, 13 or 15 o'clock, not on Sundays). Km become a date through the km per month: set by the admin, measured, or a usual value.
+5. Within the approved price the order goes straight to the technician. Otherwise it waits for the client.
+6. The client confirms or asks for another time. `appointment_state` is `proposed`, `confirmed` or `change`. The admin answers with `set_service_appointment`.
+7. Closing the job sets the next due date of every service in it (`work_order_plans`). A cancelled one is proposed again after 30 days.
+
+`run_service_plans` does step 4. `pg_cron` runs it every morning, and the app when it is opened. It is safe to repeat. The starting intervals are general values, not a manufacturer's schedule: never present them as such.
+
 ### Vehicle status
 
 Automatic; never set it by hand. `vehicles.stage` says what the vehicle is waiting for, and `vehicles.status` is the summary. Show it with `StageBadge`.
@@ -184,8 +198,8 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Put database changes in a new numbered file in `supabase/`. Don't edit migrations that have already been run.
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql` and `020_vehicle_color.sql` must be run in Supabase before this version of the app is used.
-- Signed-out visitors may only call `get_quote`, `respond_quote`, `get_report_vehicle` and `submit_driver_report` (at most 5 reports per vehicle per hour). Don't give them access to tables.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql` and `021_service_plans.sql` must be run in Supabase before this version of the app is used.
+- Signed-out visitors may only call `get_quote`, `respond_quote`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), and with the client's plan link `get_service_plan`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 
 - `supabase/reset_records.sql` is not a migration. One run deletes all vehicles, inspections, maintenance, work orders and their records.

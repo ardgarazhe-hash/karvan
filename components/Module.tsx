@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRecords } from '@/lib/db';
 import MaintenancePlans from './MaintenancePlans';
+import type { Target } from '@/lib/tasks';
 import type { Lang } from '@/lib/i18n';
 import { say, sayError } from '@/lib/language';
 
@@ -27,7 +28,7 @@ const modules: Record<string, Field[]> = {
   parts: [['title','Expense','Shpenzimi'],vehicle,['supplier','Supplier','Furnitori'],['date','Date','Data','date'],['qty','Quantity','Sasia','number'],['cost','Total cost (EUR)','Kosto totale (EUR)','number']],
 };
 
-export default function Module({ section, lang, vehicles, initialTab = 'history' }: { section: string; lang: Lang; vehicles: { id: string | number; plate: string }[]; initialTab?: 'history' | 'plans' }) {
+export default function Module({ section, lang, vehicles, initialTab = 'history', target, onTargetDone, onChanged, onOpen }: { section: string; lang: Lang; vehicles: { id: string | number; plate: string }[]; initialTab?: 'history' | 'plans'; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen?: (target: Target) => void }) {
   const sq = lang === 'sq';
   const fields = modules[section];
   const { data, save: saveRow, remove, error } = useRecords(vehicles);
@@ -54,7 +55,7 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
     </table></div></div>;
   }
 
-  if (section === 'maintenance' && maintenanceTab === 'plans') return <><div className="list-toolbar"><button className="secondary-btn" onClick={() => setMaintenanceTab('history')}>{sq ? 'Historiku i serviseve' : 'Service history'}</button><button className="primary-btn" onClick={() => setMaintenanceTab('plans')}>{sq ? 'Planet preventive' : 'Preventive plans'}</button></div><MaintenancePlans vehicles={vehicles} lang={lang} /></>;
+  if (section === 'maintenance' && maintenanceTab === 'plans') return <><div className="list-toolbar"><button className="secondary-btn" onClick={() => setMaintenanceTab('history')}>{sq ? 'Historiku i serviseve' : 'Service history'}</button><button className="primary-btn" onClick={() => setMaintenanceTab('plans')}>{sq ? 'Planet preventive' : 'Preventive plans'}</button></div><MaintenancePlans vehicles={vehicles} lang={lang} target={target} onTargetDone={onTargetDone} onChanged={onChanged} onOpen={onOpen} /></>;
 
   if (!fields) return null;
   const rows = data[section] || [];

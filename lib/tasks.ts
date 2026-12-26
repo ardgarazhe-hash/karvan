@@ -10,12 +10,15 @@ export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'pl
 /** One next step. "mine" means the signed-in person has to act; the others are for information. */
 export type Task = { key: string; vehicleId: string; plate: string; step: string; detail?: string; mine: boolean; ring: boolean; target: Target };
 
+// Planned services are also prepared every morning by the database; this covers projects without that timer.
+let lastRun = 0;
 const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; };
 
 async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const sb = supabase!;
+  if (Date.now() - lastRun > 36e5) { lastRun = Date.now(); await sb.rpc('run_service_plans'); }
   const [w, i, q, v] = await Promise.all([
-    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,second_visit_at,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
+    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
       .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
     sb.from('inspections').select('id,vehicle_id,performed_by,vehicles(registration)').neq('status', 'closed'),
     admin ? sb.from('quotes').select('work_order_id,status,expires_at').neq('status', 'replaced').order('created_at', { ascending: false }) : null,
@@ -35,6 +38,17 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
     tasks.push({ key: `${id}:order_parts`, vehicleId: '', plate: first.plate, step: 'order_parts', mine: true, ring: true, target: { kind: 'stock', id, focus: 'need' } });
   }
 
+  // Maintenance plans: review, then the client's approval. Extra information too.
+  const [programs, approvals] = admin ? await Promise.all([sb.from('service_programs').select('vehicle_id,status,last_error,vehicles(registration,status)').neq('status', 'paused'),
+    sb.from('service_approvals').select('vehicle_id,status,valid_until').neq('status', 'replaced').order('created_at', { ascending: false })]) : [null, null];
+  const approval = (vehicle: string) => (approvals?.data || []).find((x: any) => x.vehicle_id === vehicle) as any;
+  for (const p of (programs?.data || []) as any[]) {
+    if (!p.vehicles || ['inactive', 'sold'].includes(p.vehicles.status)) continue;
+    const a = approval(p.vehicle_id), good = a?.status === 'accepted' && a.valid_until >= localDate();
+    const step = p.status === 'review' ? 'plan_review' : p.last_error ? 'plan_error' : good ? '' : a?.status === 'sent' ? 'plan_client' : a?.status === 'declined' ? 'plan_declined' : 'plan_send';
+    if (step) tasks.push({ key: `${p.vehicle_id}:${step}`, vehicleId: p.vehicle_id, plate: p.vehicles.registration, step, mine: !['plan_client', 'plan_declined'].includes(step), ring: step !== 'plan_client', target: { kind: 'plans', id: p.vehicle_id } });
+  }
+
   for (const o of (w.data || []) as any[]) {
     const add = (step: string, mine: boolean, focus: string, detail?: string, ring = mine, kind: Target['kind'] = 'order') =>
       tasks.push({ key: `${o.id}:${step}`, vehicleId: o.vehicle_id, plate: o.vehicles?.registration || '—', step, detail, mine, ring, target: { kind, id: o.id, focus } });
@@ -46,6 +60,22 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
     }
     if (o.status === 'draft') { if (admin) add('assign', true, '', o.appointment_at, true, 'assign'); continue; }
     if (o.technician_submitted_at) { add('final_check', admin, admin ? '.closing-panel' : ''); continue; }
+
+    // The client's appointment for a planned service. The date is part of the key: a new time is a new notification.
+    if (o.planned_service && ['open', 'approved'].includes(o.status) && o.appointment_at && !o.parts_waiting_since && !visit) {
+      const at = new Date(o.appointment_at), start = new Date(); start.setHours(0, 0, 0, 0);
+      const book = (step: string, mine: boolean, ring: boolean, detail = o.appointment_at) => tasks.push({ key: `${o.id}:${step}:${detail}`, vehicleId: o.vehicle_id, plate: o.vehicles?.registration || '—', step, detail: detail || undefined, mine, ring, target: { kind: 'order', id: o.id, focus: admin ? '.visit-panel' : '.technician-detail' } });
+      if (at < start) { if (admin) { book('visit_missed', true, true); continue; } }
+      else if (o.appointment_state === 'confirmed') book('visit_confirmed', false, true);
+      else if (!admin) book('planned', false, true);
+      else if (o.appointment_state === 'change') book('visit_change', true, true, o.appointment_wish || '');
+      else if (o.appointment_sent_at) book('visit_client', false, false);
+      else book('visit_send', true, true);
+      if (o.status === 'open') {
+        if (o.client_confirmed_at) { add('approve', true, '.assign-panel'); continue; }
+        if (approval(o.vehicle_id)?.status === 'sent' || (!o.appointment_sent_at && o.appointment_state === 'proposed')) continue; // the same message asks for the approval
+      } else if (at > today) continue;
+    }
 
     if (o.parts_waiting_since) {
       const own = needs.filter(n => n.work_order_id === o.id);
@@ -59,7 +89,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
 
     if (o.status === 'open') {
       if (!admin) continue;
-      if (!o.source_inspection_id && !o.parent_order_id) { add('approve', true, '.assign-panel'); continue; }
+      if (!o.source_inspection_id && !o.parent_order_id && !o.planned_service) { add('approve', true, '.assign-panel'); continue; }
       const quote = (q?.data || []).find((x: any) => x.work_order_id === o.id) as any;
       if (quote?.status === 'sent') {
         if (new Date(quote.expires_at) < new Date()) add('expired', true, '.quote-editor'); else add('client', false, '.quote-editor', quote.expires_at);
@@ -107,7 +137,7 @@ export function useTasks(role: string | null, section: string, services: Alert[]
 
   const all = useMemo(() => tasks && [...tasks, ...(role === 'technician' ? [] : services.filter(a => ['overdue', 'soon', 'km_overdue', 'km_soon'].includes(a.kind)).map((a): Task => {
     const late = a.kind.includes('overdue');
-    return { key: `service:${a.key}:${late}`, vehicleId: '', plate: a.plate, step: late ? 'service_overdue' : 'service_soon', detail: a.text, mine: late, ring: late, target: { kind: 'plans', id: a.key } };
+    return { key: `service:${a.key}:${late}`, vehicleId: '', plate: a.plate, step: late ? 'service_overdue' : 'service_soon', detail: a.text, mine: late, ring: late, target: { kind: 'plans', id: a.vehicleId || '' } };
   }))], [tasks, services, role]);
   return { tasks: all, refresh };
 }

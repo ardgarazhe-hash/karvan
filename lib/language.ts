@@ -93,6 +93,9 @@ export const stageNext = from({
 });
 export const severityText = from({ info: ['E ulët', 'Low'], warning: ['Mesatare', 'Medium'], critical: ['Kritike', 'Critical'] });
 export const usageText = from({ CITY: ['Qytet', 'City'], HIGHWAY: ['Autostradë', 'Highway'], 'FULL LOAD': ['Ngarkesë e plotë', 'Full load'] });
+export const fuels = ['diesel', 'petrol', 'hybrid', 'electric', 'lpg'] as const;
+export const fuelText = from({ diesel: ['Naftë', 'Diesel'], petrol: ['Benzinë', 'Petrol'], hybrid: ['Hibrid', 'Hybrid'], electric: ['Elektrik', 'Electric'], lpg: ['Gaz', 'LPG'] });
+export const visitText = from({ proposed: ['Pret konfirmimin e klientit', 'Waiting for the client to confirm'], confirmed: ['E konfirmuar nga klienti', 'Confirmed by the client'], change: ['Klienti kërkoi kohë tjetër', 'The client asked for another time'] });
 export const roleText = from({ owner: ['Pronar', 'Owner'], admin: ['Administrator', 'Administrator'], technician: ['Teknik', 'Technician'], viewer: ['Shikues', 'Viewer'] });
 
 // Messages from the app and from database triggers.
@@ -178,6 +181,19 @@ const messages: Pair[] = [
   ['Ka shumë raporte për këtë automjet. Provoni më vonë ose telefononi servisin.', 'Too many reports for this vehicle. Try again later or call the workshop.'],
   ['Ky raport po trajtohet tashmë.', 'This report is already being handled.'],
   ['Nuk ka listë kontrolli aktive.', 'There is no active checklist.'],
+  ['Zgjidhni karburantin.', 'Choose the fuel.'],
+  ['Caktoni më parë intervalet e planit.', 'Set the intervals of the plan first.'],
+  ['Vendosni më parë çmimet e planit.', 'Enter the prices of the plan first.'],
+  ['Shkruani emrin e çdo shërbimi.', 'Enter the name of every service.'],
+  ['Vendosni një interval në km ose muaj për çdo shërbim.', 'Enter an interval in km or months for every service.'],
+  ['Kontrolloni intervalet dhe çmimet.', 'Check the intervals and prices.'],
+  ['Servisi i fundit nuk mund të jetë pas datës së sotme ose mbi kilometrazhin aktual.', 'The last service cannot be after today or above the current mileage.'],
+  ['Ky plan u ndryshua ndërkohë. Hapeni përsëri.', 'This plan was changed. Open it again.'],
+  ['Takimi i kësaj pune nuk mund të ndryshohet më.', 'The appointment of this job can no longer be changed.'],
+  ['Tani nuk ka asgjë për të miratuar.', 'There is nothing to approve now.'],
+  ['Shkruani cila ditë dhe orë ju përshtatet.', 'Write which day and time suits you.'],
+  ['Ky takim nuk mund të ndryshohet më. Ju lutemi na kontaktoni.', 'This appointment can no longer be changed. Please contact us.'],
+  ['Ndryshojeni takimin nga dritarja e urdhrit.', 'Change the appointment from the job window.'],
   ['Kjo punë nuk mund të ndërpritet më.', 'This job can no longer be paused.'],
   ['Data e vizitës nuk mund të jetë në të kaluarën.', 'The visit date cannot be in the past.'],
   ['Kjo punë është në pritje të pjesëve.', 'This job is waiting for parts.'],
@@ -192,6 +208,24 @@ const messages: Pair[] = [
 
 // Built-in content that the app or the database stores in Albanian.
 const content: Pair[] = [
+  ['Servis i planifikuar', 'Planned service'],
+  ['Servis i planifikuar. Kryeni çdo shërbim të listës dhe shënoni kilometrazhin.', 'Planned service. Carry out every service on the list and record the mileage.'],
+  ['Vaji i motorit dhe filtri', 'Engine oil and filter'],
+  ['Kontrolli i frenave, gomave dhe dritave', 'Brakes, tyres and lights check'],
+  ['Filtri i kabinës', 'Cabin filter'],
+  ['Filtri i ajrit', 'Air filter'],
+  ['Filtri i karburantit', 'Fuel filter'],
+  ['Kandelat', 'Spark plugs'],
+  ['Lëngu i frenave', 'Brake fluid'],
+  ['Vaji i kambios', 'Gearbox oil'],
+  ['Antifrizi', 'Coolant'],
+  ['Rripi i shpërndarjes', 'Timing belt'],
+  ['Ndërro vajin e motorit dhe filtrin', 'Change the engine oil and filter'],
+  ['Mat trashësinë e frenave', 'Measure the brake thickness'],
+  ['Kontrollo gomat dhe presionin', 'Check the tyres and pressure'],
+  ['Kontrollo dritat', 'Check the lights'],
+  ['Kontrollo rripin dhe tendosësit', 'Check the belt and tensioners'],
+  ['Ndërro rripin sipas prodhuesit', 'Replace the belt as the manufacturer specifies'],
   ['Kontrolli standard i furgonit', 'Standard van inspection'],
   ['Frenat', 'Brakes'], ['Gomat dhe rrotat', 'Tyres and wheels'], ['Timoni dhe suspensioni', 'Steering and suspension'],
   ['Motori dhe lëngjet', 'Engine and fluids'], ['Dritat dhe elektrika', 'Lights and electrics'], ['Karroceria dhe siguria', 'Body and safety'],

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 type Row = Record<string, string>;
-export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string; color?: string };
+export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string; color?: string; fuel?: string };
 const num = (s: string) => (s === '' || s == null ? null : Number(s));
 const str = (x: unknown) => (x == null ? '' : String(x));
 const day = (x: unknown) => (x ? String(x).slice(0, 10) : '');
@@ -107,7 +107,7 @@ export function useVehicles() {
       if (error) throw error;
       const names: Record<string, string> = Object.fromEntries((cs || []).map((c: any) => [c.id, c.name]));
       const back: Record<string, V['status']> = { active: 'Operational', maintenance: 'Maintenance', inactive: 'Archived', sold: 'Archived' };
-      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: d.notes || 'Not scheduled', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, stage_detail: d.stage_detail || undefined })));
+      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: d.notes || 'Not scheduled', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, fuel: d.fuel_type || undefined, stage_detail: d.stage_detail || undefined })));
     } catch (error) {
       console.error('Vehicle loading failed:', error);
       setVehicles([]);
@@ -123,7 +123,7 @@ export function useVehicles() {
       const { data: c } = await supabase.from('customers').select('id').eq('name', v.customer).maybeSingle();
       cid = c?.id ?? (await supabase.from('customers').insert({ organization_id: o, name: v.customer }).select('id').single()).data?.id ?? null;
     }
-    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: cid, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY', intake_technician_id: technicianId, ...(v.color ? { color: v.color } : {}) });
+    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: cid, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY', intake_technician_id: technicianId, ...(v.color ? { color: v.color } : {}), ...(v.fuel ? { fuel_type: v.fuel } : {}) });
     if (error) return error.code === '23505' ? 'This plate or VIN already exists.' : error.message;
     await load(); return '';
   };
@@ -161,7 +161,8 @@ export function useVehicles() {
         ...(v.status ? { status: vStatus[v.status] } : {}),
         vin: v.vin.trim() || null,
         usage_category: v.usage_category || 'CITY',
-        ...(v.color ? { color: v.color } : {})
+        ...(v.color ? { color: v.color } : {}),
+        ...(v.fuel ? { fuel_type: v.fuel } : {})
       }).eq('id', id);
 
       if (error) return error.code === '23505' ? 'This plate or VIN already exists.' : error.message;
@@ -186,6 +187,7 @@ export function useVehicles() {
 
 export type Alert = {
   key: string;
+  vehicleId?: string;
   plate: string;
   kind: 'overdue' | 'soon' | 'fault' | 'order' | 'km_overdue' | 'km_soon';
   days: number;
@@ -202,11 +204,13 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
     if (!sb || section !== 'dashboard' || !vehicles.length) return;
 
     (async () => {
-      const [m, d, w, plans] = await Promise.all([
+      const [m, d, w, plans, made] = await Promise.all([
         sb.from('maintenance_events').select('vehicle_id,title,next_due').not('next_due', 'is', null).order('performed_at', { ascending: false }),
         sb.from('diagnostic_records').select('vehicle_id,fault_code,description').neq('status', 'resolved'),
         sb.from('work_orders').select('vehicle_id,title').in('status', ['draft', 'open', 'approved', 'in_progress', 'waiting_parts']),
-        sb.from('maintenance_plans').select('id,vehicle_id,name,next_due_km,next_due_at,active').eq('active', true)
+        sb.from('maintenance_plans').select('id,vehicle_id,name,name_en,next_due_km,next_due_at,active').eq('active', true),
+        // a service that has its work order already is followed there
+        sb.from('work_order_plans').select('plan_id,work_orders!inner(status)').not('work_orders.status', 'in', '(completed,cancelled)')
       ]);
 
       const plate = (i: string) => vehicles.find(v => v.id === i)?.plate || '';
@@ -222,6 +226,7 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
         const days = Math.round((new Date(e.next_due + 'T00:00:00').getTime() - t0.getTime()) / 864e5);
         if (days <= 30) svc.push({
           key: 'm' + e.vehicle_id,
+          vehicleId: e.vehicle_id,
           plate: plate(e.vehicle_id),
           kind: days < 0 ? 'overdue' : 'soon',
           days,
@@ -232,7 +237,7 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
 
       const planAlerts: Alert[] = (plans.data || []).flatMap(p => {
         const v = vehicles.find(x => x.id === p.vehicle_id);
-        if (!v) return [];
+        if (!v || (made.data || []).some((x: any) => x.plan_id === p.id)) return [];
 
         const alerts: Alert[] = [];
 
@@ -241,6 +246,7 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
           if (remaining <= 500) {
             alerts.push({
               key: 'km' + p.id,
+              vehicleId: p.vehicle_id,
               plate: v.plate,
               kind: remaining < 0 ? 'km_overdue' : 'km_soon',
               days: 0,
@@ -258,6 +264,7 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
           if (days <= 30) {
             alerts.push({
               key: 'date' + p.id,
+              vehicleId: p.vehicle_id,
               plate: v.plate,
               kind: days < 0 ? 'overdue' : 'soon',
               days,

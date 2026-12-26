@@ -10,6 +10,7 @@ import JobChecklist, { type CheckItem } from './JobChecklist';
 import { X } from 'lucide-react';
 import ClosingPanel from './ClosingPanel';
 import PartsPause, { type Pause } from './PartsPause';
+import ServiceVisit, { type Visit } from './ServiceVisit';
 import { spotlight } from '@/lib/focus';
 import type { Target } from '@/lib/tasks';
 import { StageTrack, stageTone } from './VehicleStage';
@@ -36,7 +37,7 @@ type Vehicle = {
 };
 
 type Technician = { id: string; full_name: string };
-type Order = Pause & {
+type Order = Pause & Visit & {
   id: string;
   order_number: string;
   title: string;
@@ -105,17 +106,18 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   const road = (o: Order) => o.status === 'completed' ? (o.handed_over_at || !o.ready_at ? '' : 'ready') : o.status === 'cancelled' ? ''
     : o.technician_submitted_at ? 'final_check'
     : o.status === 'open' && ['client', 'declined'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
-    : o.parts_waiting_since || o.status === 'waiting_parts' ? 'parts' : o.status === 'open' ? 'quote'
+    : o.parts_waiting_since || o.status === 'waiting_parts' ? 'parts' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
     : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : 'repair';
   const group = (o: Order): Group => {
     const r = road(o);
     if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return 'you';
     if (['completed', 'cancelled'].includes(o.status)) return 'done';
+    if (o.planned_service && o.status === 'approved' && o.appointment_state === 'change') return 'you';
     if (o.status === 'draft' || ['quote', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at)) return 'you';
     return ['client', 'parts', 'visit'].includes(r) ? 'waiting' : 'technician';
   };
-  // Orders from an inspection, and their follow-ups, need a quote and the client's answer.
-  const quoted = (o: Order) => !!(o.source_inspection_id || o.parent_order_id);
+  // Orders from an inspection, their follow-ups and planned services need a quote and the client's answer.
+  const quoted = (o: Order) => !!(o.source_inspection_id || o.parent_order_id || o.planned_service);
 
   useEffect(() => {
     setPlanId(''); setPlans([]);
@@ -160,7 +162,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
 
     const [workResult, techResult] = await Promise.all([
       supabase.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_note,second_visit_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)')
+        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_note,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,appointment_note,client_confirmed_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)')
         .order('created_at', { ascending: false }),
       supabase.from('profiles')
         .select('id,full_name')
@@ -514,12 +516,13 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
             </div>
 
             <div className="order-body">
-              {quoted(selected) && road(selected) ? <>
+              {quoted(selected) && !selected.planned_service && road(selected) ? <>
                 <StageTrack stage={road(selected)} early={selected.status === 'open'} />
                 <p className="next-step"><b>{sq ? 'Hapi i radhës' : 'Next step'}</b> {stageNext(road(selected), lang)}</p>
               </> : <p><strong>{sq ? 'Statusi:' : 'Status:'}</strong> {statusLabel(selected)}</p>}
               {selected.ready_at && !selected.handed_over_at && selected.vehicles?.stage === 'ready' &&
                 <button type="button" className="primary-btn hand-over" disabled={saving} onClick={() => void handOver(selected)}>{sq ? 'Automjeti u dorëzua' : 'Vehicle handed over'}</button>}
+              <ServiceVisit key={`visit-${selected.id}-${selected.appointment_at}-${selected.appointment_state}`} order={selected} onChanged={() => void refreshSelected()} />
               {selected.cancel_reason && <p><strong>{sq ? 'Arsyeja e anulimit:' : 'Cancellation reason:'}</strong> {selected.cancel_reason}</p>}
               {selected.technician_submitted_at && <dl className="order-section order-facts">
                 <div><dt>{sq ? 'Zgjidhja' : 'Resolution'}</dt><dd>{selected.resolution || '—'}</dd></div>
@@ -555,7 +558,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
                   </ul>
                 </div>
               ) : (
-                <p><strong>{sq ? 'Ankesa:' : 'Complaint:'}</strong> {say(selected.complaint, lang) || '—'}</p>
+                <p><strong>{selected.planned_service ? (sq ? 'Shërbimet:' : 'Services:') : (sq ? 'Ankesa:' : 'Complaint:')}</strong> {selected.planned_service ? say(selected.complaint, lang).split('\n').join(' · ') : say(selected.complaint, lang) || '—'}</p>
               )}
               {quoted(selected) ? <>
                 <Evaluation findings={selected.evaluation} />

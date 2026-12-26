@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Play, Send } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Lang } from '@/lib/i18n';
-import { dateText, numberLocale, say, sayError } from '@/lib/language';
+import { dateText, numberLocale, say, sayError, visitText } from '@/lib/language';
 import { spotlight } from '@/lib/focus';
 import type { Target } from '@/lib/tasks';
 import { Evaluation, type Finding } from './OrderEvaluation';
@@ -11,11 +11,12 @@ import JobChecklist, { type CheckItem } from './JobChecklist';
 import JobFiles from './JobFiles';
 import JobParts from './JobParts';
 import PartsPause, { type Pause } from './PartsPause';
+import type { Visit } from './ServiceVisit';
 
 type Order = Pause & {
   id: string; order_number: string; title: string; complaint: string | null; resolution: string | null; status: string; priority: string | null;
   appointment_at: string | null; completed_at: string | null; procedure_instructions: string | null; checklist: CheckItem[] | null; technician_notes: string | null; technician_submitted_at: string | null;
-  odometer_out: number | null; vehicle_id: string; source_inspection_id: string | null; parent_order_id: string | null; evaluation: Finding[] | null; remaining_codes: string[] | null;
+  odometer_out: number | null; vehicle_id: string; source_inspection_id: string | null; parent_order_id: string | null; planned_service: boolean; appointment_state: Visit['appointment_state']; evaluation: Finding[] | null; remaining_codes: string[] | null;
   vehicles: { registration: string; make: string; model: string; model_year: number | null; engine: string | null; vin: string | null; current_odometer: number | null } | null;
 };
 type Check = { id: string; started_at: string; vehicles: { registration: string; make: string; model: string } | null; inspection_results: { result: string }[] | null };
@@ -46,7 +47,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
     if (!supabase) { setError('Lidhja me databazën nuk është konfiguruar.'); return []; }
     const [w, i] = await Promise.all([
       supabase.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,priority,appointment_at,completed_at,procedure_instructions,checklist,technician_notes,technician_submitted_at,odometer_out,vehicle_id,source_inspection_id,parent_order_id,evaluation,remaining_codes,parts_waiting_since,parts_note,second_visit_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,model_year,engine,vin,current_odometer)')
+        .select('id,order_number,title,complaint,resolution,status,priority,appointment_at,completed_at,procedure_instructions,checklist,technician_notes,technician_submitted_at,odometer_out,vehicle_id,source_inspection_id,parent_order_id,evaluation,remaining_codes,parts_waiting_since,parts_note,second_visit_at,planned_service,appointment_state,vehicles!work_orders_vehicle_id_fkey(registration,make,model,model_year,engine,vin,current_odometer)')
         .order('appointment_at', { ascending: true, nullsFirst: false }),
       supabase.from('inspections').select('id,started_at,vehicles(registration,make,model),inspection_results(result)').neq('status', 'closed').order('started_at')
     ]);
@@ -183,7 +184,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
     items.some(i => i.done && i.state === 'problem' && !i.note?.trim()) && (sq ? 'përshkrimi i problemit' : 'the problem description'),
     !fields.resolution.trim() && (sq ? 'puna e kryer' : 'work performed'),
     needsProof && !files.photos && (sq ? 'një foto' : 'a photo'), needsProof && !files.reports && (sq ? 'raporti DTC' : 'the DTC report'),
-    needsProof && !fields.odometer.trim() && (sq ? 'kilometrazhi' : 'the mileage')
+    (needsProof || selected.planned_service) && !fields.odometer.trim() && (sq ? 'kilometrazhi' : 'the mileage')
   ].filter(Boolean) as string[];
   const v = selected.vehicles;
   // The automatic text on orders from an inspection is a note for the admin, not for the technician.
@@ -202,7 +203,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
     <div className="inspection-layout">
       <div className="inspection-side">
         <section className="panel"><h2>{sq ? 'Automjeti' : 'Vehicle'}</h2><dl className="job-vehicle">
-          {([[sq ? 'Viti' : 'Year', v?.model_year], [sq ? 'Motori' : 'Engine', v?.engine], [sq ? 'Kilometrazhi' : 'Mileage', km(v?.current_odometer)], ['VIN', v?.vin], [sq ? 'Takimi' : 'Appointment', when(selected)], [sq ? 'Urdhri' : 'Order', selected.order_number]] as [string, React.ReactNode][])
+          {([[sq ? 'Viti' : 'Year', v?.model_year], [sq ? 'Motori' : 'Engine', v?.engine], [sq ? 'Kilometrazhi' : 'Mileage', km(v?.current_odometer)], ['VIN', v?.vin], [sq ? 'Takimi' : 'Appointment', <>{when(selected)}{selected.planned_service && !selected.second_visit_at && <small> · {visitText(selected.appointment_state, lang)}</small>}</>], [sq ? 'Urdhri' : 'Order', selected.order_number]] as [string, React.ReactNode][])
             .map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x || '—'}</dd></div>)}</dl></section>
         {selected.complaint && <section className="panel"><h2>{sq ? 'Ankesa dhe gjetjet' : 'Complaint and findings'}</h2><p style={{ whiteSpace: 'pre-line' }}>{say(selected.complaint, lang)}</p></section>}
         <section className="panel"><h2>{sq ? 'Kode aktive' : 'Active codes'} <span className="count">{history.codes.length}</span></h2>

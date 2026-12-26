@@ -17,14 +17,17 @@ export default function ClosingPanel({ order, saving, onReturn, onClosed }: { or
   const n = (x: number) => Number(x).toLocaleString(numberLocale(lang));
 
   useEffect(() => { void (async () => {
-    const [v, d, p] = await Promise.all([
+    const [v, d, p, many] = await Promise.all([
       supabase!.from('vehicles').select('current_odometer').eq('id', order.vehicle_id).single(),
       supabase!.from('diagnostic_records').select('fault_code').or(`work_order_id.eq.${order.id}${order.source_inspection_id ? `,inspection_id.eq.${order.source_inspection_id}` : ''}`),
-      order.maintenance_plan_id ? supabase!.from('maintenance_plans').select('name').eq('id', order.maintenance_plan_id).maybeSingle() : null,
+      order.maintenance_plan_id ? supabase!.from('maintenance_plans').select('name,name_en').eq('id', order.maintenance_plan_id).maybeSingle() : null,
+      supabase!.from('work_order_plans').select('maintenance_plans(name,name_en)').eq('work_order_id', order.id),
     ]);
-    const error = v.error || d.error || p?.error;
+    const error = v.error || d.error || p?.error || many.error;
+    // a planned service can cover several plans
+    const plans = many.data?.length ? many.data.map(x => x.maintenance_plans as any) : [p?.data as any];
     if (error) return setMsg(error.message);
-    setBefore({ km: Number(v.data!.current_odometer), codes: [...new Set((d.data || []).map(x => x.fault_code as string).filter(Boolean))], plan: (p?.data as any)?.name || '' });
+    setBefore({ km: Number(v.data!.current_odometer), codes: [...new Set((d.data || []).map(x => x.fault_code as string).filter(Boolean))], plan: plans.filter(Boolean).map(x => sq ? x.name : x.name_en || x.name).join(', ') });
   })(); }, [order.id, order.vehicle_id, order.source_inspection_id, order.maintenance_plan_id]);
 
   const close = async () => {
