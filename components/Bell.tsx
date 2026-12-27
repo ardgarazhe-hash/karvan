@@ -14,6 +14,7 @@ const steps: Record<string, [sq: string, en: string]> = {
   client: ['Në pritje të përgjigjes së klientit', 'Waiting for the client’s answer'],
   expired: ['Oferta skadoi: dërgoni një të re', 'The quote expired: send a new one'],
   declined: ['Klienti e refuzoi ofertën: vendosni si të vazhdohet', 'The client declined the quote: decide what to do'],
+  accepted: ['Klienti e pranoi ofertën: caktoni një teknik aktiv', 'The client accepted the quote: assign an active technician'],
   approve: ['Caktoni teknikun dhe miratoni urdhrin', 'Assign a technician and approve the order'],
   visit_date: ['Në pritje të pjesëve: caktoni datën e vizitës së dytë', 'Waiting for parts: set the date of the second visit'],
   visit_today: ['Vizita e dytë: konfirmoni pjesët dhe automjetin', 'Second visit: confirm the parts and the vehicle'],
@@ -42,6 +43,14 @@ const steps: Record<string, [sq: string, en: string]> = {
   visit_change: ['Klienti kërkon kohë tjetër për takimin', 'The client asks for another appointment time'],
   visit_confirmed: ['Klienti e konfirmoi takimin', 'The client confirmed the appointment'],
   visit_missed: ['Automjeti nuk erdhi në takim: caktoni kohë të re', 'The vehicle missed its appointment: set a new time'],
+  visit_quote_client: ['Në pritje që klienti të pranojë vizitën', 'Waiting for the client to accept the visit'],
+  visit_quote_expired: ['Oferta e vizitës skadoi: dërgojeni përsëri', 'The visit quote expired: send it again'],
+  visit_quote_declined: ['Klienti e refuzoi vizitën: vendosni si të vazhdohet', 'The client declined the visit: decide what to do'],
+  visit_waiting: ['Inspektimi hapet kur klienti të pranojë vizitën', 'The inspection opens when the client accepts the visit'],
+  extra_client: ['Në pritje të përgjigjes për punën shtesë', 'Waiting for the answer about the extra work'],
+  extra_expired: ['Oferta e punës shtesë skadoi: dërgojeni përsëri ose tërhiqeni', 'The extra work quote expired: send it again or withdraw it'],
+  extra_declined: ['Klienti e refuzoi punën shtesë', 'The client declined the extra work'],
+  extra_accepted: ['U pranua punë shtesë: shihni listën e punës', 'Extra work was accepted: see the job checklist'],
   service_overdue: ['Mirëmbajtja ka kaluar afatin', 'Maintenance is overdue'],
   service_soon: ['Mirëmbajtja po afrohet', 'Maintenance is due soon'],
 };
@@ -71,6 +80,7 @@ export default function Bell({ tasks, account, onOpen }: { tasks: Task[] | null;
     // Maintenance dates load separately, so they are never forgotten.
     const next = Object.fromEntries([...Object.entries(before).filter(([k]) => k.startsWith('service:')), ...tasks.map(t => [t.key, before[t.key] ?? !t.ring])]);
     if (JSON.stringify(next) !== JSON.stringify(before) || !Object.keys(seen).length) keep(next);
+    setToast(t => t && tasks.some(x => x.key === t.key) ? t : null); // the step is over
     const news = fresh.filter(t => t.ring);
     if (news.length) { setToast(news.find(t => t.mine) || news[0]); chime(); }
   }, [tasks]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -30,7 +30,8 @@ export default function ClientPlan() {
     const r = await supabase!.rpc('get_service_plan', { p_token: token });
     if (r.error) { setError(r.error.message); setPlan(null); } else setPlan(r.data as Plan | null);
   }, [token]);
-  useEffect(() => { void load(); }, [load]);
+  // The request is only sent once then() is called.
+  useEffect(() => { void load(); supabase!.rpc('link_opened', { p_kind: 'plan', p_token: token }).then(() => {}); }, [load, token]);
 
   const send = async (fn: string, args: object) => {
     setBusy(true); setError('');

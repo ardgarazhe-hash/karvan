@@ -104,16 +104,18 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   const [plans, setPlans] = useState<{ id: string; name: string }[]>([]);
   const [planId, setPlanId] = useState('');
   const [showForm, setShowForm] = useState(false);
+  // The client accepted, but the technician was not available: only the technician is missing.
+  const accepted = (o: Order) => o.status === 'open' && quoted(o) && !!o.client_confirmed_at && !['client', 'declined', 'quote'].includes(o.vehicles?.stage || '');
   const road = (o: Order) => o.status === 'completed' ? (o.handed_over_at || !o.ready_at ? '' : 'ready') : o.status === 'cancelled' ? ''
     : o.technician_submitted_at ? 'final_check'
     : o.status === 'open' && ['client', 'declined'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
-    : o.parts_waiting_since || o.status === 'waiting_parts' ? 'parts' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
+    : o.parts_waiting_since || o.status === 'waiting_parts' ? 'parts' : accepted(o) ? 'repair' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
     : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : 'repair';
   const group = (o: Order): Group => {
     const r = road(o);
     if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return 'you';
     if (['completed', 'cancelled'].includes(o.status)) return 'done';
-    if (o.planned_service && o.status === 'approved' && o.appointment_state === 'change') return 'you';
+    if (accepted(o) || (o.planned_service && o.status === 'approved' && o.appointment_state === 'change')) return 'you';
     if (o.status === 'draft' || ['quote', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at)) return 'you';
     return ['client', 'parts', 'visit'].includes(r) ? 'waiting' : 'technician';
   };
@@ -301,6 +303,13 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
     setSaving(true);
     setError('');
     setMessage('');
+
+    if (accepted(order)) {
+      const { error: failed } = await supabase.rpc('approve_accepted_order', { p_order: order.id, p_technician: selectedAssignedTo });
+      setSaving(false);
+      if (failed) setError(failed.message); else await finish(sq ? 'Puna iu dërgua teknikut.' : 'The job was sent to the technician.');
+      return;
+    }
 
     const { data, error: updateError } = await supabase
       .from('work_orders')
@@ -519,7 +528,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
             <div className="order-body">
               {quoted(selected) && !selected.planned_service && road(selected) ? <>
                 <StageTrack stage={road(selected)} early={selected.status === 'open'} />
-                <p className="next-step"><b>{sq ? 'Hapi i radhës' : 'Next step'}</b> {stageNext(road(selected), lang)}</p>
+                <p className="next-step"><b>{sq ? 'Hapi i radhës' : 'Next step'}</b> {accepted(selected) ? (sq ? 'Klienti e pranoi ofertën. Caktoni një teknik aktiv që puna të nisë.' : 'The client accepted the quote. Assign an active technician so the job can start.') : stageNext(road(selected), lang)}</p>
               </> : <p><strong>{sq ? 'Statusi:' : 'Status:'}</strong> {statusLabel(selected)}</p>}
               {selected.ready_at && !selected.handed_over_at && selected.vehicles?.stage === 'ready' &&
                 <button type="button" className="primary-btn hand-over" disabled={saving} onClick={() => void handOver(selected)}>{sq ? 'Automjeti u dorëzua' : 'Vehicle handed over'}</button>}
@@ -563,7 +572,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
               )}
               {quoted(selected) ? <>
                 <Evaluation findings={selected.evaluation} />
-                <QuoteEditor key={selected.id} order={selected} onChanged={() => { setSelected(null); setMessage(sq ? 'Oferta u pranua. Puna iu dërgua teknikut.' : 'Quote accepted. The job was sent to the technician.'); void load(); }} />
+                <QuoteEditor key={selected.id} order={selected} onChanged={() => { setSelected(null); setMessage(sq ? 'Oferta u pranua. Puna iu dërgua teknikut.' : 'Quote accepted. The job was sent to the technician.'); void load(); }} onAdded={() => void refreshSelected()} />
               </> : <OrderExtras key={selected.id} orderId={selected.id} />}
               {!selected.technician_submitted_at && <>
                 <JobFiles key={`files-${selected.id}`} order={selected} inspectionId={selected.source_inspection_id} editable={false} />
@@ -587,12 +596,12 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
                   <button
                     type="button"
                     className="primary-btn"
-                    disabled={saving || !selectedAssignedTo || (quoted(selected) && selectedAssignedTo === selected.assigned_to)}
+                    disabled={saving || !technicians.some(t => t.id === selectedAssignedTo) || (quoted(selected) && !accepted(selected) && selectedAssignedTo === selected.assigned_to)}
                     onClick={() => void approveOpenOrder(selected)}
                   >
                     {saving
                       ? (sq ? 'Duke ruajtur…' : 'Saving…')
-                      : quoted(selected) ? (sq ? 'Ndrysho teknikun' : 'Change technician') : (sq ? 'Cakto dhe mirato' : 'Assign and approve')}
+                      : accepted(selected) ? (sq ? 'Dërgoja punën teknikut' : 'Send the job to the technician') : quoted(selected) ? (sq ? 'Ndrysho teknikun' : 'Change technician') : (sq ? 'Cakto dhe mirato' : 'Assign and approve')}
                   </button>
                 </div>
               )}

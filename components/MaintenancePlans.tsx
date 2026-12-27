@@ -3,42 +3,62 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { allRows, counted } from '@/lib/rows';
-import { dateText, fuelText, fuels, numberLocale, say, sayError, useLang, visitText } from '@/lib/language';
+import { dateText, fuelText, fuels, levelText, numberLocale, say, sayError, useLang, visitText } from '@/lib/language';
 import type { Target } from '@/lib/tasks';
 import ServiceLink from './ServiceLink';
 
 type Vehicle = { id: string | number; plate: string; make?: string; model?: string; km?: number; fuel?: string; status?: string };
 type Plan = { id: string; vehicle_id: string; code: string | null; name: string; name_en: string | null; interval_km: number | null; interval_days: number | null; last_done_km: number | null; last_done_at: string | null;
-  parts_price: number; labour_price: number; active: boolean; expected_at: string | null; next_due_km: number | null };
+  parts_price: number; labour_price: number; active: boolean; expected_at: string | null; next_due_km: number | null; frequency: string | null };
+/** A part from the database, with the frequency for every kind of use. */
+type Option = { code: string; name: string; name_en: string | null; parts_price: number; labour_price: number; active: boolean } & Record<`${Level}_km` | `${Level}_months`, number | null>;
+type Level = 'normal' | 'hard' | 'severe';
 type Program = { vehicle_id: string; status: 'review' | 'active' | 'paused'; technician_id: string | null; km_per_month: number | null; started_at: string; last_error: string | null };
 type Approval = { id: string; vehicle_id: string; status: string; client_name: string | null; client_note: string | null; responded_at: string | null; valid_until: string | null; recorded_by: string | null };
 type Visit = { id: string; vehicle_id: string; appointment_at: string; appointment_state: string | null };
-type Template = { id: string; code: string; name: string; name_en: string | null; make: string | null; model: string | null; fuels: string[] | null; interval_km: number | null; interval_months: number | null; parts_price: number; labour_price: number; active: boolean };
+type Template = { id: string; code: string; name: string; name_en: string | null; make: string | null; model: string | null; fuels: string[] | null; interval_km: number | null; interval_months: number | null; hard_km: number | null; hard_months: number | null; severe_km: number | null; severe_months: number | null; parts_price: number; labour_price: number; active: boolean };
 /** One editable service, of a vehicle or of the standard list. Numbers stay text while typing. */
-type Row = { id: string; name: string; name_en: string; km: string; months: string; lastKm: string; lastAt: string; parts: string; labour: string; active: boolean; expected?: string | null; make: string; model: string; fuels: string[] | null; code?: string };
+type Row = { id: string; name: string; name_en: string; km: string; months: string; lastKm: string; lastAt: string; parts: string; labour: string; active: boolean; expected?: string | null; make: string; model: string; fuels: string[] | null; code?: string; frequency: string; hardKm: string; hardMonths: string; severeKm: string; severeMonths: string };
 
 const text = (x: number | string | null | undefined) => x == null ? '' : String(x);
-const blank: Row = { id: '', name: '', name_en: '', km: '', months: '', lastKm: '', lastAt: '', parts: '0', labour: '0', active: true, make: '', model: '', fuels: null };
+const blank: Row = { id: '', name: '', name_en: '', km: '', months: '', lastKm: '', lastAt: '', parts: '0', labour: '0', active: true, make: '', model: '', fuels: null, frequency: 'custom', hardKm: '', hardMonths: '', severeKm: '', severeMonths: '' };
+const levels: Level[] = ['normal', 'hard', 'severe'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const day = (x: string) => new Date(`${x.slice(0, 10)}T12:00:00`);
 
-function Rows({ rows, standard, onChange }: { rows: Row[]; standard: boolean; onChange: (rows: Row[]) => void }) {
+function Rows({ rows, standard, options = [], onChange }: { rows: Row[]; standard: boolean; options?: Option[]; onChange: (rows: Row[]) => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const edit = (n: number, patch: Partial<Row>) => onChange(rows.map((r, i) => i === n ? { ...r, ...patch } : r));
-  const number = (n: number, key: 'km' | 'months' | 'lastKm' | 'parts' | 'labour', label: string) =>
-    <label>{label}<input type="number" min="0" step={key === 'parts' || key === 'labour' ? '0.01' : '1'} inputMode="numeric" disabled={!rows[n].active} value={rows[n][key]} onChange={e => edit(n, { [key]: e.target.value })} /></label>;
+  // Typed values are the admin's own; they stay when the use of the vehicle changes.
+  const number = (n: number, key: 'km' | 'months' | 'lastKm' | 'parts' | 'labour' | 'hardKm' | 'hardMonths' | 'severeKm' | 'severeMonths', label: string, auto = '') =>
+    <label>{label}<input type="number" min="0" step={key === 'parts' || key === 'labour' ? '0.01' : '1'} inputMode="numeric" placeholder={auto} disabled={!standard && !rows[n].active} value={rows[n][key]} onChange={e => edit(n, { [key]: e.target.value, ...(!standard && (key === 'km' || key === 'months') ? { frequency: 'custom' } : {}) })} /></label>;
+  const every = (km: number | null, months: number | null) => [km && `${km.toLocaleString(numberLocale(lang))} km`, months && `${months} ${sq ? 'muaj' : 'months'}`].filter(Boolean).join(' / ');
+  const frequency = (r: Row, n: number) => {
+    const o = options.find(x => x.code === r.code);
+    // Two kinds of use can have the same interval, for example a battery: shown once.
+    const shown = o ? levels.filter((l, i) => l === r.frequency || !levels.some((x, j) => (x === r.frequency || j < i) && x !== l && o[`${x}_km`] === o[`${l}_km`] && o[`${x}_months`] === o[`${l}_months`])) : [];
+    return o && <label className="plan-frequency">{sq ? 'Sa shpesh ndërrohet' : 'How often it is changed'}<select disabled={!r.active} value={r.frequency}
+      onChange={e => { const l = e.target.value as Level | 'custom'; edit(n, l === 'custom' ? { frequency: l } : { frequency: l, km: text(o[`${l}_km`]), months: text(o[`${l}_months`]) }); }}>
+      {shown.map(l => <option key={l} value={l}>{levelText(l, lang)}: {every(o[`${l}_km`], o[`${l}_months`])}</option>)}<option value="custom">{levelText('custom', lang)}</option></select></label>;
+  };
+  const auto = (r: Row, part: number) => !(Number(r.km) > 0) ? '' : String(r.make.trim() ? Number(r.km) : Math.max(1000, Math.round(Number(r.km) * part / 1000) * 1000));
+  const unused = options.filter(o => !rows.some(r => r.code === o.code));
   return <div className="plan-rows">
     {rows.map((r, n) => <div className={`plan-row ${r.active ? '' : 'off'}`} key={r.id || `new-${n}`}>
       <div className="plan-name">
-        <label className="plan-on"><input type="checkbox" checked={r.active} onChange={e => edit(n, { active: e.target.checked })} aria-label={`${sq ? 'Përfshije' : 'Include'}: ${sq ? r.name : r.name_en || r.name}`} /></label>
+        <label className="plan-on"><input type="checkbox" checked={r.active} onChange={e => edit(n, { active: e.target.checked })} aria-label={`${standard ? (sq ? 'Në çdo plan të ri' : 'In every new plan') : (sq ? 'Përfshije' : 'Include')}: ${sq ? r.name : r.name_en || r.name}`} title={standard ? (sq ? 'Në çdo plan të ri' : 'In every new plan') : undefined} /></label>
         <input aria-label={sq ? 'Shërbimi' : 'Service'} placeholder={sq ? 'Emri i shërbimit' : 'Service name'} value={sq ? r.name : r.name_en || r.name}
           onChange={e => edit(n, sq ? { name: e.target.value } : r.name_en ? { name_en: e.target.value } : { name: e.target.value })} />
         <button type="button" className="icon-btn" aria-label={sq ? 'Hiq shërbimin' : 'Remove service'} onClick={() => onChange(rows.filter((_, i) => i !== n))}><X size={18} /></button>
       </div>
+      {!standard && frequency(r, n)}
+      {standard && <div className="plan-levels">{levels.map(l => <fieldset key={l}><legend>{levelText(l, lang)}</legend>
+        {l === 'normal' ? <>{number(n, 'km', 'Km')}{number(n, 'months', sq ? 'Muaj' : 'Months')}</> : l === 'hard' ? <>{number(n, 'hardKm', 'Km', auto(r, 0.8))}{number(n, 'hardMonths', sq ? 'Muaj' : 'Months', r.months)}</>
+          : <>{number(n, 'severeKm', 'Km', auto(r, 0.7))}{number(n, 'severeMonths', sq ? 'Muaj' : 'Months', r.months)}</>}</fieldset>)}</div>}
       <div className="plan-fields">
-        {number(n, 'km', sq ? 'Çdo (km)' : 'Every (km)')}{number(n, 'months', sq ? 'Çdo (muaj)' : 'Every (months)')}
-        {!standard && <>{number(n, 'lastKm', sq ? 'Bërë në (km)' : 'Last done at (km)')}
+        {!standard && <>{number(n, 'km', sq ? 'Çdo (km)' : 'Every (km)')}{number(n, 'months', sq ? 'Çdo (muaj)' : 'Every (months)')}
+          {number(n, 'lastKm', sq ? 'Bërë në (km)' : 'Last done at (km)')}
           <label>{sq ? 'Bërë më' : 'Last done on'}<input type="date" max={today()} disabled={!r.active} value={r.lastAt} onChange={e => edit(n, { lastAt: e.target.value })} /></label></>}
         {standard && <><label>{sq ? 'Marka' : 'Make'}<input placeholder={sq ? 'Të gjitha' : 'All'} value={r.make} onChange={e => edit(n, { make: e.target.value })} /></label>
           <label>{sq ? 'Modeli' : 'Model'}<input placeholder={sq ? 'Të gjitha' : 'All'} value={r.model} onChange={e => edit(n, { model: e.target.value })} /></label></>}
@@ -48,7 +68,11 @@ function Rows({ rows, standard, onChange }: { rows: Row[]; standard: boolean; on
       {standard && <div className="plan-fuels">{fuels.map(f => <label key={f}><input type="checkbox" checked={!r.fuels || r.fuels.includes(f)}
         onChange={e => { const next = e.target.checked ? [...(r.fuels || []), f] : (r.fuels || [...fuels]).filter(x => x !== f); if (next.length) edit(n, { fuels: next.length === fuels.length ? null : next }); }} />{fuelText(f, lang)}</label>)}</div>}
     </div>)}
-    <button type="button" className="secondary-btn plan-add" onClick={() => onChange([...rows, { ...blank }])}><Plus size={18} />{sq ? 'Shto shërbim' : 'Add service'}</button>
+    {!standard && unused.length > 0 && <div className="plan-ask"><label>{sq ? 'Shto një pjesë nga databaza' : 'Add a part from the database'}<select value="" onChange={e => { const o = options.find(x => x.code === e.target.value); if (!o) return;
+      const l = (rows.find(r => r.frequency !== 'custom')?.frequency || 'normal') as Level; // as the rest of the plan
+      onChange([...rows, { ...blank, code: o.code, name: o.name, name_en: o.name_en || '', frequency: l, km: text(o[`${l}_km`]), months: text(o[`${l}_months`]), parts: text(o.parts_price), labour: text(o.labour_price) }]); }}>
+      <option value="">{sq ? 'Zgjidhni pjesën' : 'Select a part'}</option>{unused.map(o => <option key={o.code} value={o.code}>{sq ? o.name : o.name_en || o.name} · {every(o.normal_km, o.normal_months)}</option>)}</select></label></div>}
+    <button type="button" className="secondary-btn plan-add" onClick={() => onChange([...rows, { ...blank }])}><Plus size={18} />{standard ? (sq ? 'Shto pjesë ose shërbim' : 'Add a part or service') : (sq ? 'Shto shërbim tjetër' : 'Add another service')}</button>
   </div>;
 }
 
@@ -63,6 +87,7 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   const [standard, setStandard] = useState<Row[] | null>(null);
   const [removed, setRemoved] = useState<string[]>([]);
   const [choice, setChoice] = useState('');
+  const [options, setOptions] = useState<Option[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -81,11 +106,19 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    setOptions([]);
+    if (!openId) return;
+    let alive = true;
+    void supabase!.rpc('vehicle_service_options', { p_vehicle: openId }).then(r => { if (!alive) return; if (r.error) setMsg(r.error.message); else setOptions(r.data as Option[]); });
+    return () => { alive = false; };
+  }, [openId, data]);
+
   const show = useCallback((id: string, from: NonNullable<typeof data>) => {
     const p = from.programs.find(x => x.vehicle_id === id);
     setOpenId(id); setStandard(null); setDirty(false);
     // In a proposal every service is ticked; afterwards the ticks show what is in the plan.
-    setRows(from.plans.filter(x => x.vehicle_id === id).map(x => ({ ...blank, id: x.id, name: x.name, name_en: x.name_en || '', km: text(x.interval_km), months: x.interval_days ? String(Math.round(x.interval_days / 30)) : '',
+    setRows(from.plans.filter(x => x.vehicle_id === id).map(x => ({ ...blank, id: x.id, code: x.code || undefined, frequency: x.frequency || 'custom', name: x.name, name_en: x.name_en || '', km: text(x.interval_km), months: x.interval_days ? String(Math.round(x.interval_days / 30)) : '',
       lastKm: text(x.last_done_km), lastAt: x.last_done_at?.slice(0, 10) || '', parts: text(x.parts_price), labour: text(x.labour_price), active: x.active || p?.status === 'review', expected: x.expected_at })));
     setSetup({ technician: p?.technician_id || '', km: text(p?.km_per_month), auto: p?.status !== 'paused', remember: false });
   }, []);
@@ -114,14 +147,14 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   const save = () => {
     if (rows.some(r => r.active && !(Number(r.parts) + Number(r.labour) > 0)) && !confirm(sq ? 'Disa shërbime nuk kanë çmim. Klienti do t’i shohë si falas. Të vazhdohet?' : 'Some services have no price. The client will see them as free. Continue?')) return;
     void act(() => supabase!.rpc('save_service_program', { p_vehicle: openId, p_technician: setup.technician || null, p_km_month: Number(setup.km) || null, p_auto: setup.auto, p_remember: setup.remember,
-      p_items: rows.map(r => ({ id: r.id || null, name: r.name, name_en: r.name_en, interval_km: Number(r.km) || null, interval_months: Number(r.months) || null, last_done_km: r.lastKm.trim() ? Number(r.lastKm) : null, last_done_at: r.lastAt || null, parts_price: Number(r.parts) || 0, labour_price: Number(r.labour) || 0, active: r.active })) }),
+      p_items: rows.map(r => ({ id: r.id || null, code: r.code || null, frequency: r.frequency, name: r.name, name_en: r.name_en, interval_km: Number(r.km) || null, interval_months: Number(r.months) || null, last_done_km: r.lastKm.trim() ? Number(r.lastKm) : null, last_done_at: r.lastAt || null, parts_price: Number(r.parts) || 0, labour_price: Number(r.labour) || 0, active: r.active })) }),
       sq ? 'Plani u ruajt.' : 'Plan saved.');
   };
   const openStandard = async () => {
     setMsg(''); setRemoved([]);
     const { data: list, error } = await supabase!.from('service_templates').select('*').order('name').order('make', { nullsFirst: true });
     if (error) return setMsg(error.message);
-    setOpenId(''); setStandard((list as Template[]).map(t => ({ ...blank, id: t.id, code: t.code, name: t.name, name_en: t.name_en || '', km: text(t.interval_km), months: text(t.interval_months), parts: text(t.parts_price), labour: text(t.labour_price), active: t.active, make: t.make || '', model: t.model || '', fuels: t.fuels })));
+    setOpenId(''); setStandard((list as Template[]).map(t => ({ ...blank, id: t.id, code: t.code, name: t.name, name_en: t.name_en || '', km: text(t.interval_km), months: text(t.interval_months), hardKm: text(t.hard_km), hardMonths: text(t.hard_months), severeKm: text(t.severe_km), severeMonths: text(t.severe_months), parts: text(t.parts_price), labour: text(t.labour_price), active: t.active, make: t.make || '', model: t.model || '', fuels: t.fuels })));
   };
   const saveStandard = async () => {
     const list = standard!.filter(r => r.name.trim());
@@ -134,11 +167,12 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
       if (error) throw error;
       if (removed.length) { const r = await supabase!.from('service_templates').delete().in('id', removed); if (r.error) throw r.error; }
       for (const r of list) {
-        const body = { name: r.name.trim(), name_en: r.name_en.trim() || null, make: r.make.trim() || null, model: r.model.trim() || null, fuels: r.fuels, interval_km: Number(r.km) || null, interval_months: Number(r.months) || null, parts_price: Number(r.parts) || 0, labour_price: Number(r.labour) || 0, active: r.active };
+        const body = { name: r.name.trim(), name_en: r.name_en.trim() || null, make: r.make.trim() || null, model: r.model.trim() || null, fuels: r.fuels, interval_km: Number(r.km) || null, interval_months: Number(r.months) || null, hard_km: Number(r.hardKm) || null, hard_months: Number(r.hardMonths) || null, severe_km: Number(r.severeKm) || null, severe_months: Number(r.severeMonths) || null,
+          parts_price: Number(r.parts) || 0, labour_price: Number(r.labour) || 0, active: r.active };
         const x = r.id ? await supabase!.from('service_templates').update(body).eq('id', r.id) : await supabase!.from('service_templates').insert({ ...body, organization_id: me.organization_id });
         if (x.error) throw x.error;
       }
-      await openStandard(); setMsg(sq ? 'Shërbimet standarde u ruajtën.' : 'Standard services saved.');
+      await openStandard(); setMsg(sq ? 'Databaza u ruajt.' : 'Database saved.');
     } catch (e: any) { setMsg(e?.message || 'Error'); }
     setBusy(false);
   };
@@ -154,11 +188,11 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   const notice = msg && <p className="notice" role="status">{sayError(msg, lang)}</p>;
 
   if (standard) return <div className="panel plan-page">
-    <div className="plan-head"><button type="button" className="secondary-btn" onClick={() => { setStandard(null); setMsg(''); }}><ArrowLeft size={18} />{sq ? 'Planet' : 'Plans'}</button><h2>{sq ? 'Shërbimet standarde' : 'Standard services'}</h2></div>
-    <p className="muted">{sq ? 'Nga këto krijohet plani i çdo automjeti të ri. Një rresht me markë dhe model zëvendëson rreshtin e përgjithshëm. Për qytet dhe ngarkesë të plotë, kilometrat e përgjithshëm shkurtohen vetë.' : 'Every new vehicle’s plan is made from these. A row with a make and model replaces the general one. For city use and full load, the general km are shortened automatically.'}</p>
+    <div className="plan-head"><button type="button" className="secondary-btn" onClick={() => { setStandard(null); setMsg(''); }}><ArrowLeft size={18} />{sq ? 'Planet' : 'Plans'}</button><h2>{sq ? 'Databaza e pjesëve dhe intervaleve' : 'Parts and intervals database'}</h2></div>
+    <p className="muted">{sq ? 'Sa shpesh ndërrohet çdo pjesë, sipas përdorimit. Pjesët e shënuara hyjnë në çdo plan të ri; të tjerat i shtoni te plani i një automjeti. Një rresht me markë dhe model zëvendëson rreshtin e përgjithshëm. Fushat bosh llogariten vetë.' : 'How often each part is changed, by kind of use. Ticked parts go into every new plan; the others can be added to the plan of one vehicle. A row with a make and model replaces the general one. Empty fields are worked out automatically.'}</p>
     <p className="muted">{sq ? 'Vlerat fillestare janë të përgjithshme. Kontrollojini me udhëzimet e prodhuesit.' : 'The starting values are general. Check them against the manufacturer’s instructions.'}</p>
     {notice}<Rows rows={standard} standard onChange={next => { setRemoved(a => [...a, ...standard.filter(r => r.id && !next.some(x => x.id === r.id)).map(r => r.id)]); setStandard(next); }} />
-    <div className="parts-actions"><button type="button" className="primary-btn" disabled={busy} onClick={() => void saveStandard()}>{sq ? 'Ruaj shërbimet' : 'Save services'}</button></div>
+    <div className="parts-actions"><button type="button" className="primary-btn" disabled={busy} onClick={() => void saveStandard()}>{sq ? 'Ruaj databazën' : 'Save database'}</button></div>
   </div>;
 
   if (openId) {
@@ -178,7 +212,7 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
           <label>{sq ? 'Tekniku' : 'Technician'}<select value={setup.technician} onChange={e => { setDirty(true); setSetup({ ...setup, technician: e.target.value }); }}><option value="">{sq ? 'Caktohet më vonë' : 'Assign later'}</option>{data.technicians.map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}</select></label>
           <label>{sq ? 'Km në muaj' : 'Km per month'}<input type="number" min="1" inputMode="numeric" value={setup.km} placeholder={sq ? 'Llogaritet vetë' : 'Worked out automatically'} onChange={e => { setDirty(true); setSetup({ ...setup, km: e.target.value }); }} /></label>
         </div>
-        <Rows rows={rows} standard={false} onChange={next => { setDirty(true); setRows(next); }} />
+        <Rows rows={rows} standard={false} options={options} onChange={next => { setDirty(true); setRows(next); }} />
         <p className="client-quote-total">{sq ? 'Të gjitha shërbimet, nga një herë' : 'All services, once each'}: <b>{money(total)}</b></p>
         <div className="plan-options">
           <label><input type="checkbox" checked={setup.auto} onChange={e => { setDirty(true); setSetup({ ...setup, auto: e.target.checked }); }} />{sq ? 'Krijo urdhrin e punës dhe takimin vetë, 10 ditë përpara' : 'Create the work order and appointment automatically, 10 days ahead'}</label>
@@ -208,7 +242,7 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   const loose = [...data.plans.filter(x => x.active && x.expected_at && !data.programs.some(p => p.vehicle_id === x.vehicle_id)).map(x => ({ id: x.id, vehicle: x.vehicle_id, name: x.name, date: x.expected_at! })),
     ...data.history.map(h => ({ id: h.id, vehicle: h.vehicle_id, name: h.title, date: h.next_due }))].filter(x => car(x.vehicle));
   return <div className="panel plan-page">
-    <div className="plan-head"><h2>{sq ? 'Planet e mirëmbajtjes' : 'Maintenance plans'}</h2><button type="button" className="secondary-btn" onClick={() => void openStandard()}>{sq ? 'Shërbimet standarde' : 'Standard services'}</button></div>
+    <div className="plan-head"><h2>{sq ? 'Planet e mirëmbajtjes' : 'Maintenance plans'}</h2><button type="button" className="secondary-btn" onClick={() => void openStandard()}>{sq ? 'Databaza e pjesëve' : 'Parts database'}</button></div>
     <p className="muted">{sq ? 'Pas inspektimit të parë krijohet një propozim. Ju caktoni intervalet, klienti miraton shpenzimet, dhe urdhri i punës me takimin krijohet 10 ditë përpara afatit.' : 'A proposal is made after the first inspection. You set the intervals, the client approves the costs, and the work order with its appointment is created 10 days before the due date.'}</p>
     {notice}
     {list.length > 0 ? <div className="plan-list">{list.map(p => { const v = car(p.vehicle_id)!, n = next(p.vehicle_id), late = n && n.expected_at! < today(); return <button type="button" className="plan-card" key={p.vehicle_id} onClick={() => { setMsg(''); show(p.vehicle_id, data); }}>

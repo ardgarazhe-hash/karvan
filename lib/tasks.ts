@@ -7,25 +7,28 @@ import type { JobPart } from './stock';
 
 /** Where a notification leads: the record, and the part of it to work on. */
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'plans' | 'stock'; id: string; focus?: string };
+export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'plans' | 'stock' | 'quotes'; id: string; focus?: string };
 /** One next step. "mine" means the signed-in person has to act; the others are for information. */
 export type Task = { key: string; vehicleId: string; plate: string; step: string; detail?: string; mine: boolean; ring: boolean; target: Target };
 
 // Planned services are also prepared every morning by the database; this covers projects without that timer.
 let lastRun = 0;
+let missed = 0;
 const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; };
 
 async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const sb = supabase!;
   if (Date.now() - lastRun > 36e5) { lastRun = Date.now(); await sb.rpc('run_service_plans'); }
-  const [w, i, q, v] = await Promise.all([
-    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
+  const [w, i, q, v, e, z] = await Promise.all([
+    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,second_visit_at,extended_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
       .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
-    sb.from('inspections').select('id,vehicle_id,performed_by,vehicles(registration)').neq('status', 'closed'),
-    admin ? allRows(() => sb.from('quotes').select('id,work_order_id,status,expires_at', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')) : null,
+    sb.from('inspections').select('id,vehicle_id,performed_by,visit_waiting,visit_at,vehicles(registration)').neq('status', 'closed'),
+    admin ? allRows(() => sb.from('quotes').select('id,work_order_id,status,total,expires_at', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')) : null,
     admin ? sb.from('vehicles').select('id,registration,stage,stage_detail').in('stage', ['codes', 'unrepaired']).not('status', 'in', '(inactive,sold)') : null,
+    admin ? allRows(() => sb.from('quote_additions').select('id,work_order_id,status,total,expires_at,created_at,responded_at', counted).neq('status', 'withdrawn').order('number', { ascending: false }).order('id')) : null,
+    admin ? sb.from('visit_quotes').select('id,status,expires_at,created_at,customers(name)').in('status', ['sent', 'declined']) : null,
   ]);
-  if (w.error || i.error || q?.error || v?.error) return null;
+  if (w.error || i.error || q?.error || v?.error || e?.error || z?.error) return null;
   const tasks: Task[] = [];
   const today = endOfToday();
 
@@ -42,12 +45,21 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   // Maintenance plans: review, then the client's approval. Extra information too.
   const [programs, approvals] = admin ? await Promise.all([allRows(() => sb.from('service_programs').select('vehicle_id,status,last_error,vehicles(registration,status)', counted).neq('status', 'paused').order('vehicle_id')),
     allRows(() => sb.from('service_approvals').select('id,vehicle_id,status,valid_until', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id'))]) : [null, null];
+  // One failed request must not look like "not approved", or like a step that is over: keep the last list and ask again.
+  if ([needed, late, programs, approvals].some(r => r?.error)) { if (missed++ < 3) return null; } else missed = 0;
+  const known = !approvals?.error;
   const approval = (vehicle: string) => (approvals?.data || []).find((x: any) => x.vehicle_id === vehicle) as any;
   for (const p of (programs?.data || []) as any[]) {
-    if (!p.vehicles || ['inactive', 'sold'].includes(p.vehicles.status)) continue;
+    if (!known || !p.vehicles || ['inactive', 'sold'].includes(p.vehicles.status)) continue;
     const a = approval(p.vehicle_id), good = a?.status === 'accepted' && a.valid_until >= localDate();
     const step = p.status === 'review' ? 'plan_review' : p.last_error ? 'plan_error' : good ? '' : a?.status === 'sent' ? 'plan_client' : a?.status === 'declined' ? 'plan_declined' : 'plan_send';
     if (step) tasks.push({ key: `${p.vehicle_id}:${step}`, vehicleId: p.vehicle_id, plate: p.vehicles.registration, step, mine: !['plan_client', 'plan_declined'].includes(step), ring: step !== 'plan_client', target: { kind: 'plans', id: p.vehicle_id } });
+  }
+
+  // Phase 1 of a quote: the visit. The key holds the version, so a new answer rings again.
+  for (const x of (z?.data || []) as any[]) {
+    const step = x.status === 'declined' ? 'visit_quote_declined' : new Date(x.expires_at) < new Date() ? 'visit_quote_expired' : 'visit_quote_client', mine = step !== 'visit_quote_client';
+    tasks.push({ key: `${x.id}:${step}:${x.created_at}`, vehicleId: '', plate: x.customers?.name || '—', step, detail: mine ? undefined : x.expires_at, mine, ring: mine, target: { kind: 'quotes', id: x.id } });
   }
 
   for (const o of (w.data || []) as any[]) {
@@ -60,6 +72,12 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       continue;
     }
     if (o.status === 'draft') { if (admin) add('assign', true, '', o.appointment_at, true, 'assign'); continue; }
+    const extras = ((e?.data || []) as any[]).filter(x => x.work_order_id === o.id), extra = extras[0];
+    if (extra?.status === 'sent') {
+      const over = new Date(extra.expires_at) < new Date();
+      add(over ? 'extra_expired' : 'extra_client', over, '.quote-additions', extra.expires_at);
+      if (o.technician_submitted_at) continue; // the job cannot be closed before the answer
+    } else if (extra?.status === 'declined' && !o.technician_submitted_at) add('extra_declined', false, '.quote-additions', extra.responded_at, true);
     if (o.technician_submitted_at) { add('final_check', admin, admin ? '.closing-panel' : ''); continue; }
 
     // The client's appointment for a planned service. The date is part of the key: a new time is a new notification.
@@ -74,7 +92,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       else book('visit_send', true, true);
       if (o.status === 'open') {
         if (o.client_confirmed_at) { add('approve', true, '.assign-panel'); continue; }
-        if (approval(o.vehicle_id)?.status === 'sent' || (!o.appointment_sent_at && o.appointment_state === 'proposed')) continue; // the same message asks for the approval
+        if (!known || approval(o.vehicle_id)?.status === 'sent' || (!o.appointment_sent_at && o.appointment_state === 'proposed')) continue; // the same message asks for the approval
       } else if (at > today) continue;
     }
 
@@ -94,13 +112,20 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       const quote = (q?.data || []).find((x: any) => x.work_order_id === o.id) as any;
       if (quote?.status === 'sent') {
         if (new Date(quote.expires_at) < new Date()) add('expired', true, '.quote-editor'); else add('client', false, '.quote-editor', quote.expires_at);
+      } else if (o.client_confirmed_at && (!quote || (quote.status === 'accepted' && Number(quote.total) + extras.filter(x => x.status === 'accepted').reduce((n, x) => n + Number(x.total), 0) + 0.005 >= Number(o.labour_cost) + Number(o.parts_cost)))) {
+        add('accepted', true, '.assign-panel'); // accepted, but the technician was not available
       } else add(quote?.status === 'declined' ? 'declined' : 'quote', true, '.quote-editor');
     } else if (!o.parts_waiting_since && !(visit && visit > today)) {
       if (o.status === 'approved' && o.appointment_at && new Date(o.appointment_at) > today) add('planned', false, '', o.appointment_at, !admin);
+      else if (!admin && o.extended_at) tasks.push({ key: `${o.id}:extra_accepted:${o.extended_at}`, vehicleId: o.vehicle_id, plate: o.vehicles?.registration || '—', step: 'extra_accepted', mine: true, ring: true, target: { kind: 'order', id: o.id, focus: '.technician-detail' } });
       else add(o.status === 'approved' ? 'approved' : 'repair', !admin, admin ? '' : '.technician-detail', undefined, !admin || o.status === 'approved');
     }
   }
   for (const x of (i.data || []) as any[]) {
+    if (x.visit_waiting) { // the visit itself is the admin's notification
+      if (!admin && x.performed_by) tasks.push({ key: `${x.id}:visit_waiting`, vehicleId: x.vehicle_id, plate: x.vehicles?.registration || '—', step: 'visit_waiting', detail: x.visit_at || undefined, mine: false, ring: false, target: { kind: 'inspection', id: x.id } });
+      continue;
+    }
     if (!admin && !x.performed_by) continue;
     const step = x.performed_by ? 'inspection' : 'inspector';
     tasks.push({ key: `${x.id}:${step}`, vehicleId: x.vehicle_id, plate: x.vehicles?.registration || '—', step, mine: admin ? !x.performed_by : true, ring: admin ? !x.performed_by : true,

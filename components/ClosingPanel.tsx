@@ -52,7 +52,7 @@ export default function ClosingPanel({ order, saving, onReturn, onClosed }: { or
       <li>{sq ? 'Automjeti bëhet' : 'The vehicle becomes'}: <b>{choice === 'follow_up' ? (sq ? 'Në pritje të ofertës' : 'Waiting for quote') : (sq ? 'Gati për dorëzim' : 'Ready for pickup')}</b> {sq ? '(nëse nuk ka punë tjetër të hapur)' : '(if it has no other open work)'}</li>
     </ul>}
     {left.length > 0 && <fieldset className="closing-choice"><legend>{sq ? 'Çfarë bëjmë me kodet e mbetura?' : 'What about the remaining codes?'}</legend>
-      <label><input type="radio" name="codes" checked={choice === 'follow_up'} onChange={() => setChoice('follow_up')} />{sq ? 'Krijo një punë vijuese me ofertë të re' : 'Create a follow-up job with a new quote'}</label>
+      <label><input type="radio" name="codes" checked={choice === 'follow_up'} onChange={() => setChoice('follow_up')} />{sq ? 'Krijo një punë vijuese, si fazë e re e së njëjtës ofertë' : 'Create a follow-up job, as a new phase of the same quote'}</label>
       <label><input type="radio" name="codes" checked={choice === 'monitor'} onChange={() => setChoice('monitor')} />{sq ? 'Prano dhe monitoro: automjeti mund të përdoret' : 'Accept and monitor: the vehicle can be used'}</label>
     </fieldset>}
     {msg && <p role="alert">{sayError(msg, lang)}</p>}

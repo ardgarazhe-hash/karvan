@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { dateText, numberLocale, say, sayError, severityText, useLang } from '@/lib/language';
+import ClientMessage, { clientOf, hello, type Message } from './ClientMessage';
+import QuoteAdditions, { type Addition } from './QuoteAdditions';
 
 export type Finding = { kind: 'defect' | 'dtc'; source: string; category?: string | null; severity: string | null; comment: string; steps_sq: string | null; steps_en: string | null };
 type Line = { id: string; item_type: 'part' | 'labour' | 'other'; description: string; description_en: string | null; quantity: number; unit_price: number };
@@ -24,30 +26,35 @@ export function Evaluation({ findings }: { findings: Finding[] | null | undefine
   </div>;
 }
 
-/** Prices, private client link and the client's answer. Admin only. */
-export function QuoteEditor({ order, onChanged }: { order: { id: string; status: string }; onChanged: () => void }) {
+/** Prices, the message with the private link and the client's answer. Accepted lines are locked; more work is a new phase. Admin only. */
+export function QuoteEditor({ order, onChanged, onAdded }: { order: { id: string; status: string; vehicle_id: string; client_confirmed_at?: string | null }; onChanged: () => void; onAdded: () => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [lines, setLines] = useState<Line[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [link, setLink] = useState('');
+  const [message, setMessage] = useState<Message | null>(null);
+  const [additions, setAdditions] = useState<Addition[]>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const open = order.status === 'open';
+  const agreed = !!order.client_confirmed_at && (!quote || quote.status === 'accepted');
+  const open = order.status === 'open' && !(agreed && quote);
   const money = (n: number) => n.toLocaleString(numberLocale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const load = useCallback(async () => {
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
       supabase!.from('work_order_items').select('id,item_type,description,description_en,quantity,unit_price').eq('work_order_id', order.id).order('item_type', { ascending: false }).order('description'),
       supabase!.from('quotes').select('id,status,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'replaced').order('created_at', { ascending: false }).limit(1),
+      supabase!.from('quote_additions').select('id,status,reason,items,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'withdrawn').order('number'),
     ]);
-    if (a.error || b.error) return setMsg((a.error || b.error)!.message);
+    const failed = a.error || b.error || c.error;
+    if (failed) return setMsg(failed.message);
+    setAdditions((c.data || []) as Addition[]);
     setLines((a.data || []) as Line[]); setRemoved([]); setQuote((b.data?.[0] as Quote) || null);
   }, [order.id]);
   useEffect(() => { void load(); }, [load]);
 
-  const edit = (n: number, patch: Partial<Line>) => { setLink(''); setLines(a => a.map((x, i) => i === n ? { ...x, ...patch } : x)); };
+  const edit = (n: number, patch: Partial<Line>) => { setMessage(null); setLines(a => a.map((x, i) => i === n ? { ...x, ...patch } : x)); };
   const store = async () => {
     const rows = lines.filter(x => x.description.trim());
     if (rows.some(x => !(Number(x.quantity) > 0) || !(Number(x.unit_price) >= 0))) throw new Error(sq ? 'Kontrolloni sasitë dhe çmimet.' : 'Check the quantities and prices.');
@@ -71,8 +78,11 @@ export function QuoteEditor({ order, onChanged }: { order: { id: string; status:
     await store();
     const r = await supabase!.rpc('create_quote_link', { p_order: order.id });
     if (r.error) throw r.error;
-    setLink(`${location.origin}/quote/${r.data}`);
-    return sq ? 'Lidhja u krijua. Dërgojani klientit; e plota shfaqet vetëm tani.' : 'Link created. Send it to the client; it is only shown now.';
+    const who = await clientOf({ vehicle: order.vehicle_id });
+    if (who.error) throw who.error;
+    setMessage({ ...who, subject: sq ? 'Oferta për riparim' : 'Repair quote', text: [hello(who.name, sq), sq ? `Oferta për riparimin e automjetit ${who.plate} është gati.` : `The repair quote for vehicle ${who.plate} is ready.`,
+      sq ? 'Shiheni dhe përgjigjuni këtu:' : 'See it and answer here:', `${location.origin}/quote/${r.data}`].join('\n') });
+    return '';
   });
   const byPhone = () => act(async () => {
     if (!confirm(sq ? 'Klienti e ka pranuar ofertën me telefon ose mesazh?' : 'Has the client accepted the quote by phone or message?')) return '';
@@ -97,18 +107,18 @@ export function QuoteEditor({ order, onChanged }: { order: { id: string; status:
       <input aria-label={sq ? 'Sasia' : 'Quantity'} disabled={!open} type="number" min="0.01" step="any" value={x.quantity} onChange={e => edit(n, { quantity: e.target.value as any })} />
       <input aria-label={sq ? 'Çmimi' : 'Price'} disabled={!open} type="number" min="0" step="0.01" value={x.unit_price} onChange={e => edit(n, { unit_price: e.target.value as any })} />
       <b>{money((Number(x.quantity) || 0) * (Number(x.unit_price) || 0))}</b>
-      {open ? <button type="button" className="text-btn" aria-label={sq ? 'Hiq rreshtin' : 'Remove line'} onClick={() => { setLink(''); if (x.id) setRemoved(a => [...a, x.id]); setLines(a => a.filter((_, i) => i !== n)); }}>×</button> : <span />}
+      {open ? <button type="button" className="text-btn" aria-label={sq ? 'Hiq rreshtin' : 'Remove line'} onClick={() => { setMessage(null); if (x.id) setRemoved(a => [...a, x.id]); setLines(a => a.filter((_, i) => i !== n)); }}>×</button> : <span />}
     </div>)}
     <p><strong>{sq ? 'Totali' : 'Total'}: {money(total)} EUR</strong></p>
     {open && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       {([['part', sq ? '+ Pjesë' : '+ Part'], ['labour', sq ? '+ Punë' : '+ Labour']] as const).map(([type, label]) =>
         <button key={type} type="button" className="secondary-btn" onClick={() => setLines(a => [...a, { id: '', item_type: type, description: '', description_en: null, quantity: 1, unit_price: 0 }])}>{label}</button>)}
       <button type="button" className="secondary-btn" disabled={busy} onClick={() => void act(async () => { await store(); return sq ? 'Oferta u ruajt.' : 'Quote saved.'; })}>{sq ? 'Ruaj ofertën' : 'Save quote'}</button>
-      <button type="button" className="primary-btn" disabled={busy || !(total > 0)} onClick={() => void send()}>{sq ? 'Konfirmo dhe krijo lidhjen e klientit' : 'Confirm and create client link'}</button>
+      <button type="button" className="primary-btn" disabled={busy || !(total > 0)} onClick={() => void send()}>{sq ? 'Përgatit ofertën për klientin' : 'Prepare the quote for the client'}</button>
       <button type="button" className="secondary-btn" disabled={busy || !(total > 0)} onClick={() => void byPhone()}>{sq ? 'Pranuar me telefon' : 'Accepted by phone'}</button>
     </div>}
-    {link && <div className="quote-link"><input readOnly aria-label={sq ? 'Lidhja e klientit' : 'Client link'} value={link} onFocus={e => e.target.select()} />
-      <button type="button" className="primary-btn" onClick={() => void navigator.clipboard.writeText(link).then(() => setMsg(sq ? 'Lidhja u kopjua.' : 'Link copied.'), () => setMsg(sq ? 'Zgjidhni lidhjen dhe kopjojeni.' : 'Select the link and copy it.'))}>{sq ? 'Kopjo' : 'Copy'}</button></div>}
+    {message && <div className="service-link"><ClientMessage message={message} /></div>}
     {msg && <p role="status">{sayError(msg, lang)}</p>}
+    <QuoteAdditions order={order} rows={additions} editable={agreed && !['draft', 'completed', 'cancelled'].includes(order.status)} onChanged={() => { void load(); onAdded(); }} />
   </div>;
 }

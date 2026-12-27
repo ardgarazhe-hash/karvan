@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRecords } from '@/lib/db';
 import MaintenancePlans from './MaintenancePlans';
+import Staff from './Staff';
 import type { Target } from '@/lib/tasks';
 import type { Lang } from '@/lib/i18n';
 import { say, sayError } from '@/lib/language';
@@ -24,7 +25,6 @@ const modules: Record<string, Field[]> = {
   maintenance: [vehicle,['title','Service','Shërbimi'],['description','Description','Përshkrimi'],['date','Date done','Data e kryerjes','date'],['km','Mileage','Kilometrazhi','number'],['next','Next due','Afati i radhës','date'],['cost','Labour cost (EUR)','Kosto e punës (EUR)','number'],['partsCost','Parts cost (EUR)','Kosto e pjesëve (EUR)','number']],
   workOrders: [vehicle,['title','Job','Puna'],['tech','Technician','Tekniku'],['date','Opened','Hapur më','date'],['status','Status','Statusi',status],['cost','Cost (EUR)','Kosto (EUR)','number']],
   diagnostics: [vehicle,['code','Fault code','Kodi i defektit'],['title','Description','Përshkrimi'],['date','Date','Data','date'],['status','Status','Statusi',status]],
-  customers: [['name','Company','Kompania'],['contact','Contact person','Personi i kontaktit'],['phone','Phone','Telefoni'],['email','Email','Email'],['tax','Tax number (NIPT)','NIPT']],
   parts: [['title','Expense','Shpenzimi'],vehicle,['supplier','Supplier','Furnitori'],['date','Date','Data','date'],['qty','Quantity','Sasia','number'],['cost','Total cost (EUR)','Kosto totale (EUR)','number']],
 };
 
@@ -36,14 +36,16 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
   const [query, setQuery] = useState('');
   const [maintenanceTab, setMaintenanceTab] = useState<'history' | 'plans'>(initialTab);
 
-  if (section === 'settings') return <div className="module-card"><h2>{sq ? 'Të dhënat' : 'Your data'}</h2>
+  if (section === 'settings') return <><div className="module-card"><h2>{sq ? 'Të dhënat' : 'Your data'}</h2>
     <p>{sq ? 'Regjistrimet ruhen në databazë. Këtu mund të shkarkoni një kopje.' : 'Records are saved in your database. You can download a copy here.'}</p>
     <button className="primary-btn" onClick={() => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify({ vehicles, records: data }, null, 2)], { type: 'application/json' }));
       a.download = 'karvan-backup.json'; a.click();
     }}>{sq ? 'Shkarko kopjen' : 'Download backup'}</button>
-    {supabase && <button className="secondary-btn" style={{ marginLeft: 10 }} onClick={async () => { await supabase!.auth.signOut(); location.href = '/login'; }}>{sq ? 'Dil' : 'Sign out'}</button>}</div>;
+    {supabase && <button className="secondary-btn" style={{ marginLeft: 10 }} onClick={async () => { await supabase!.auth.signOut(); location.href = '/login'; }}>{sq ? 'Dil' : 'Sign out'}</button>}
+    <p><a className="text-btn" href="/reset-password">{sq ? 'Ndrysho fjalëkalimin tim' : 'Change my password'}</a></p></div>
+    {supabase && <Staff />}</>;
 
   if (section === 'reports') {
     const sum = (plate: string, m: string) => (data[m] || []).filter(r => r.vehicle === plate && !r.order // a job in the service history is counted under work orders

@@ -12,8 +12,8 @@ create temp table reset_report (step int, table_name text, deleted bigint, rows_
 do $$
 declare
   t text; n bigint; found_tables text[];
-  wanted text[] := array['driver_reports','work_order_plans','service_links','service_approvals','service_programs','attachments','inspection_recommended_parts','diagnostic_records','maintenance_events','quotes',
-    'work_order_items','inspection_results','work_orders','inspections','maintenance_plans','vehicle_documents',
+  wanted text[] := array['driver_reports','work_order_plans','service_links','service_approvals','service_programs','attachments','inspection_recommended_parts','diagnostic_records','maintenance_events','quote_additions','quotes',
+    'work_order_items','inspection_results','work_orders','inspections','visit_quote_links','visit_quote_vehicles','visit_quotes','maintenance_plans','vehicle_documents',
     'odometer_readings','telemetry_records','telematics_devices','expenses','vehicles'];
 begin
   select array_agg(x order by i) into found_tables from unnest(wanted) with ordinality w(x, i)

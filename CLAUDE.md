@@ -42,7 +42,7 @@ How to apply it:
 | Reports | Raportet |
 | Settings | Cilësimet |
 | Repair guide | Udhëzuesi i riparimit |
-| Quote | Oferta |
+| Quote / Quotes | Oferta / Ofertat |
 | Mileage | Kilometrazhi |
 | Plate number | Targa |
 | Save / Cancel / Close | Ruaj / Anulo / Mbyll |
@@ -89,7 +89,10 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | Path | Contents |
 |---|---|
 | `app/page.tsx` | Main app: dashboard, vehicle cards, QR labels, service calendar |
-| `app/login/page.tsx` | Login |
+| `app/login/page.tsx`, `components/AccountPage.tsx` | Login and forgotten password; the page around all account forms |
+| `app/reset-password/page.tsx` | New password, from the email link or from Settings |
+| `app/join/[token]/page.tsx` | Invited staff choose a password and join, without an account |
+| `components/Staff.tsx` | Settings: staff accounts, invitations, roles and access |
 | `app/vehicle/[id]/page.tsx` | Opened by the QR code on a vehicle: staff go to the vehicle, a driver without an account reports a problem |
 | `components/DriverReports.tsx` | Driver reports on the vehicle card and in inspections |
 | `components/CarLook.tsx`, `lib/brands.ts` | Albanian number plate, car colour and brand logo on the vehicle cards |
@@ -108,7 +111,8 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/Logo.tsx`, `app/icon.svg`, `public/karvan-hero.webp` | KARVAN logo, browser icon and login photo |
 | `components/RepairGuides.tsx` | Repair guide editor (admin) |
 | `app/quote/[token]/page.tsx` | Client's quote page, opened without an account |
-| `components/MaintenancePlans.tsx` | Maintenance plans of the vehicles, and the standard services they are made from |
+| `components/MaintenancePlans.tsx` | Maintenance plans of the vehicles, and the parts database (how often each part is changed) they are made from |
+| `components/UsagePlan.tsx` | Form on the vehicle card: km per month from the daily use, and the maintenance plan made from it |
 | `components/ServiceVisit.tsx`, `components/ServiceLink.tsx` | Client's appointment for a planned service, and the message with the private link |
 | `app/plan/[token]/page.tsx` | Client's maintenance plan: approves the costs and confirms the appointment, without an account |
 | `components/JobChecklist.tsx` | Checklist of a job: done, not needed or problem, with notes |
@@ -117,7 +121,12 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/JobParts.tsx` | Parts of one job and whether they are in stock |
 | `components/CodeScanner.tsx` | Reads barcodes with the camera (`@zxing/browser`; needs https) |
 | `components/Technicians.tsx` | Technicians: current jobs, progress and printable report. It replaced the Drivers page; the `drivers` table stays in the database |
-| `components/Module.tsx` | Shared lists: service history, diagnostics, customers, expenses, reports, settings |
+| `components/Module.tsx` | Shared lists: service history, diagnostics, expenses, reports, settings |
+| `components/Quotes.tsx`, `components/SentList.tsx` | Quotes tab: every quote with its phases, and every maintenance plan sent to clients, when it was opened, and the answer |
+| `components/VisitQuote.tsx` | New quote, phase 1: the visit fee and the diagnosis fee of each vehicle |
+| `components/QuoteAdditions.tsx` | Extra work on a job the client accepted: a new phase of the same quote |
+| `components/ClientMessage.tsx` | The message with a private link: copy, WhatsApp or email. Use it for every client link |
+| `components/Customers.tsx`, `lib/clients.ts` | Customers as cards, and the profile: contact, vehicles, quotes, work orders and the history of interactions |
 | `components/Extras.tsx` | Vehicle archive, order costs and client confirmation |
 | `components/CircularCommandCenter.tsx` | Circular dashboard |
 | `components/LanguageSelect.tsx` | Language dropdown: Shqip / English |
@@ -136,7 +145,7 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 - **technician:** sees only Work orders, Inspections and Scan, limited to assigned work. Scanning a vehicle also opens its file (driver reports, codes, past services), without client or prices. Can't change assignment, instructions, schedule or costs.
 - **viewer:** exists in the database but can't use the app.
 
-An account also needs an active row in `profiles`, otherwise the app refuses access.
+An account also needs an active row in `profiles`, otherwise the app refuses access. `accept_invite` creates it from an invitation (valid for 7 days), and `update_staff` changes it. Nobody can change their own role or access, or the owner's.
 
 ## 5. Main workflow
 
@@ -145,8 +154,8 @@ An account also needs an active row in `profiles`, otherwise the app refuses acc
 2. The technician scans the KARVAN code or VIN barcode on the vehicle. The database refuses any entry before that, unless the admin allows it (`allow_without_scan`). Then the technician uploads the OBD report (PDF). The app reads VIN, mileage and DTC codes, and the technician confirms them.
 3. The technician completes the checklist (OK, Monitor, Defect, Not applicable; with measurement, note and photos), marks defects and sends the inspection for review. This closes it: it can't be changed any more. The vehicle's mileage, status and empty VIN are updated.
 4. If there are defects, DTC codes or recommended parts, the database creates a work order with an evaluation and quote lines from the repair guide (`repair_guides`).
-5. The admin checks parts, enters prices and creates a private client link, valid for 14 days. Changing the quote cancels the old link.
-6. The client accepts or declines without an account. The admin can also record an acceptance by phone. Accepting approves the order and sends it to the technician.
+5. The admin checks parts, enters prices and creates a private client link, valid for 14 days. Changing the quote makes a new version; every old link opens the current one.
+6. The client accepts or declines without an account. The admin can also record an acceptance by phone. Accepting approves the order and sends it to the technician. If that technician is no longer active, the order stays `open` and the admin chooses another one (`approve_accepted_order`); it must never ask for a quote again (`order_accepted`).
 7. The technician completes the checklist, adds at least one photo, a new DTC report and the mileage, and submits.
    A job can pause for parts, at the end of the inspection or later. The second visit goes on the calendar. Without a date, the admin is asked to set one.
    Parts of a job (`job_parts`) are reserved once the client accepts. Missing ones appear under Parts → To order. Closing the job takes them from stock.
@@ -158,9 +167,22 @@ An order can be cancelled with a reason, for example after the client declines. 
 
 Orders an admin creates directly in Work orders skip steps 1–6: they are saved as `approved` with a technician already assigned.
 
+### Quotes in phases
+
+A client gets one quote for each visit, never separate quotes for the same work.
+
+1. **Phase 1, the visit** (`visit_quotes`, `send_visit_quote`): one visit fee and a diagnosis fee for each vehicle. The database refuses the inspections of those vehicles (`inspections.visit_waiting`) until the client accepts it, or the admin records it as accepted by phone. Accepting creates missing inspections. An inspection without a visit quote is not blocked.
+2. **Repairs:** the quote of each vehicle's work order is the next phase. Follow-up jobs belong to the same quote (`work_orders.visit_quote_id`, `quote_root`).
+3. **Extra work** (`quote_additions`, `send_quote_addition`): accepted lines are locked, so a change after that is an addition. When accepted, it adds its costs, parts and checklist lines to the job. A job cannot be closed while an addition waits for an answer.
+
+- The client answers each phase separately. Every link of the visit opens the whole quote (`get_quote`). An answer names the version the client saw, so nobody accepts a price they have not seen.
+- The admin decides each time whether a diagnosis fee is charged (`waive_diagnosis_fee`), also after the client accepted.
+- Technicians see the time and place of the visit, never the fees.
+
 ### Maintenance plans
 
-1. Closing the first inspection of a vehicle proposes a plan (`service_programs`, `maintenance_plans`) from the standard services (`service_templates`). A row for the make and model replaces the general one. General km are shortened for city use (80%) and full load (70%).
+1. Closing the first inspection of a vehicle proposes a plan (`service_programs`, `maintenance_plans`) from the parts database (`service_templates`, read through `service_catalogue`). A row for the make and model replaces the general one. Each part has three frequencies: `normal`, `hard` and `severe`. An empty one is worked out from the normal km: 80% and 70% for a general row. City use counts as hard, full load as severe, and each hard condition is one step more (`service_level`).
+   The usage form on the vehicle card does the same at any time (`plan_from_usage`; with `p_save` false it only shows the result). `maintenance_plans.frequency` keeps the chosen frequency; `custom` values are the admin's own and are never recalculated.
 2. The admin sets intervals, last services, prices and the technician. "Use these values for every new …" saves them for that make and model.
 3. The client approves the prices once, for 12 months, through a private link (`service_approvals`), or by phone. A new owner needs a new approval.
 4. 10 days before a service is due, the database creates one work order with every service due within 30 days of it, and proposes an appointment (9, 11, 13 or 15 o'clock, not on Sundays). Km become a date through the km per month: set by the admin, measured, or a usual value.
@@ -198,14 +220,16 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Every business record belongs to an organization. Always set `organization_id` when inserting.
 - Row-level security must stay enabled on every table. New tables need it too, with policies.
 - Put database changes in a new numbered file in `supabase/`. Don't edit migrations that have already been run.
-- Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Otherwise the query fails.
+- Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Vehicles have two links to `customers`: use `customers!vehicles_customer_id_fkey(name)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
 - Load lists that keep growing with `allRows` and `counted`, ordered by a unique column last. A plain `select` stops at 1000 rows without an error.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql` and `021_service_plans.sql` must be run in Supabase before this version of the app is used.
-- Signed-out visitors may only call `get_quote`, `respond_quote`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), and with the client's plan link `get_service_plan`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql` and `025_quote_phases.sql` must be run in Supabase before this version of the app is used.
+- Signed-out visitors may only call `get_quote`, `respond_quote`, `respond_visit`, `respond_quote_addition`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), `get_invite`, `link_opened`, and with the client's plan link `get_service_plan`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 
 - `supabase/reset_records.sql` is not a migration. One run deletes all vehicles, inspections, maintenance, work orders and their records.
+
+- Quotes, plan approvals, driver reports and work orders keep the client they were made for in `customer_id` (trigger `stamp_customer`). Read a client's history from it, not from the vehicle: the vehicle may have a new owner.
 
 - Stock changes only through `receive_part`, `count_stock` and closing a job; each change is a row in `stock_movements`. Never write `parts.quantity` directly.
 - `job_parts` is separate from the quote lines (`work_order_items`), so stock work never changes a quote. Technicians never see purchase prices.

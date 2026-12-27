@@ -95,6 +95,9 @@ export const severityText = from({ info: ['E ulët', 'Low'], warning: ['Mesatare
 export const usageText = from({ CITY: ['Qytet', 'City'], HIGHWAY: ['Autostradë', 'Highway'], 'FULL LOAD': ['Ngarkesë e plotë', 'Full load'] });
 export const fuels = ['diesel', 'petrol', 'hybrid', 'electric', 'lpg'] as const;
 export const fuelText = from({ diesel: ['Naftë', 'Diesel'], petrol: ['Benzinë', 'Petrol'], hybrid: ['Hibrid', 'Hybrid'], electric: ['Elektrik', 'Electric'], lpg: ['Gaz', 'LPG'] });
+export const levelText = from({ normal: ['Normale', 'Normal'], hard: ['E shpeshtë', 'Frequent'], severe: ['Shumë e shpeshtë', 'Very frequent'], custom: ['Vlera ime', 'My own value'] });
+export const conditions = ['short_trips', 'dust', 'idling'] as const;
+export const conditionText = from({ short_trips: ['Rrugë të shkurtra, nën 10 km', 'Short trips, under 10 km'], dust: ['Rrugë të pashtruara ose me pluhur', 'Unpaved or dusty roads'], idling: ['Motori punon gjatë në vend, ose tërheq rimorkio', 'Long idling, or towing a trailer'] });
 export const visitText = from({ proposed: ['Pret konfirmimin e klientit', 'Waiting for the client to confirm'], confirmed: ['E konfirmuar nga klienti', 'Confirmed by the client'], change: ['Klienti kërkoi kohë tjetër', 'The client asked for another time'] });
 export const roleText = from({ owner: ['Pronar', 'Owner'], admin: ['Administrator', 'Administrator'], technician: ['Teknik', 'Technician'], viewer: ['Shikues', 'Viewer'] });
 
@@ -105,6 +108,31 @@ const messages: Pair[] = [
   ['Mungon konfigurimi i databazës.', 'Supabase configuration is missing.'],
   ['Hyrja dështoi. Kontrolloni email-in dhe fjalëkalimin.', 'Login failed. Check your email and password.'],
   ['Profili nuk është aktiv.', 'This profile is not active.'],
+  ['Përdorni të paktën 8 shenja.', 'Use at least 8 characters.'],
+  ['Fjalëkalimet nuk janë të njëjta.', 'The passwords are not the same.'],
+  ['Fjalëkalimi i ri duhet të jetë i ndryshëm nga i vjetri.', 'New password should be different from the old password.'],
+  ['Konfirmoni më parë email-in: hapni lidhjen që ju dërguam.', 'Confirm your email first: open the link we sent you.'],
+  ['Ky email ka tashmë një llogari. Shkruani fjalëkalimin e saj, ose vendosni një të ri te faqja e hyrjes.', 'This email already has an account. Enter its password, or set a new one on the sign-in page.'],
+  ['Shkruani emrin.', 'Enter the name.'],
+  ['Ekziston tashmë një klient me këtë emër.', 'A customer with this name already exists.'],
+  ['Shkruani çfarë u tha.', 'Write what was said.'],
+  ['Java ka më së shumti 7 ditë.', 'A week has at most 7 days.'],
+  ['Shkruani një kilometrazh të mëparshëm, të paktën 14 ditë të vjetër dhe nën kilometrazhin aktual.', 'Enter an earlier reading, at least 14 days old and below the current mileage.'],
+  ['Kontrolloni kilometrat: rezultati duhet të jetë nga 1 deri në 40 000 km në muaj.', 'Check the km: the result must be between 1 and 40,000 km per month.'],
+  ['Zgjidhni si përdoret automjeti.', 'Choose how the vehicle is used.'],
+  ['Klienti ende nuk e ka pranuar këtë çmim.', 'The client has not accepted this price yet.'],
+  ['Ky urdhër nuk është më i hapur. Rifreskoni listën.', 'This order is no longer open. Refresh the list.'],
+  ['Shkruani një adresë të saktë email-i.', 'Enter a valid email address.'],
+  ['Zgjidhni një rol.', 'Choose a role.'],
+  ['Ky person ka tashmë një llogari këtu.', 'This person already has an account here.'],
+  ['Kjo ftesë është përdorur.', 'This invitation has already been used.'],
+  ['Kjo ftesë ka skaduar.', 'This invitation has expired.'],
+  ['Kjo ftesë është për një adresë tjetër email-i.', 'This invitation is for another email address.'],
+  ['Kjo llogari i përket tashmë një organizate.', 'This account already belongs to an organization.'],
+  ['Personi nuk u gjet.', 'Person not found.'],
+  ['Nuk mund ta ndryshoni vetë rolin ose qasjen tuaj.', 'You cannot change your own role or access.'],
+  ['Pronari nuk mund të ndryshohet këtu.', 'The owner cannot be changed here.'],
+  ['Ky teknik ka punë të hapura. Caktojani më parë dikujt tjetër.', 'This technician has open jobs. Give them to someone else first.'],
   ['Kjo kartelë nuk është e disponueshme në pamjen e teknikut.', 'This vehicle record is not available in the technician view.'],
   ['Automjeti nuk u gjet ose nuk keni autorizim për ta parë.', 'Vehicle not found, or you are not allowed to view it.'],
   ['Nuk u identifikua përdoruesi aktiv.', 'The signed-in user could not be identified.'],
@@ -153,6 +181,21 @@ const messages: Pair[] = [
   ['Kjo lidhje nuk është e vlefshme.', 'This link is not valid.'],
   ['Kësaj oferte i është dhënë përgjigje ose është zëvendësuar.', 'This quote has already been answered or replaced.'],
   ['Kjo ofertë ka skaduar.', 'This quote has expired.'],
+  ['Klienti e pranoi këtë ofertë. Shtojeni punën e re si shtesë.', 'The client accepted this quote. Add the extra work as an addition.'],
+  ['Shtesa është e mundur vetëm kur klienti e ka pranuar ofertën dhe puna është e hapur.', 'An addition is only possible while the client has accepted the quote and the job is open.'],
+  ['Kontrolloni sasitë dhe çmimet.', 'Check the quantities and prices.'],
+  ['Kësaj shtese i është dhënë përgjigje tashmë.', 'This addition has already been answered.'],
+  ['Klienti ende nuk i është përgjigjur shtesës. Prisni përgjigjen ose tërhiqeni.', 'The client has not answered the addition yet. Wait for the answer or withdraw it.'],
+  ['Oferta ka ndryshuar. Shiheni përsëri para se të përgjigjeni.', 'The quote has changed. Check it again before you answer.'],
+  ['Zgjidhni klientin.', 'Choose the customer.'],
+  ['Zgjidhni të paktën një automjet.', 'Choose at least one vehicle.'],
+  ['Një automjet nuk i përket këtij klienti. Hapeni ofertën përsëri.', 'A vehicle does not belong to this customer. Open the quote again.'],
+  ['Një automjet i zgjedhur ka tashmë një vizitë të hapur ose një inspektim të nisur.', 'A chosen vehicle already has an open visit or a started inspection.'],
+  ['Kontrolloni tarifat.', 'Check the fees.'],
+  ['Vendosni tarifën e vizitës ose të diagnostikimit.', 'Enter the visit fee or the diagnosis fee.'],
+  ['Zgjidhni një teknik aktiv.', 'Choose an active technician.'],
+  ['Klienti ende nuk e ka pranuar vizitën.', 'The client has not accepted the visit yet.'],
+  ['Kjo vizitë nuk mund të ndryshohet më.', 'This visit can no longer be changed.'],
   ['Shkruani emrin tuaj.', 'Enter your name.'],
   ['Shkruani kilometrazhin para dërgimit të punës.', 'Enter the mileage before submitting the work.'],
   ['Shtoni të paktën një foto para dërgimit të punës.', 'Add at least one photo before submitting the work.'],
@@ -325,6 +368,10 @@ export function say(text: string | null | undefined, lang: Lang): string {
 }
 
 const technical: [RegExp, string][] = [
+  [/signups? (not allowed|are disabled)|signup.*disabled/i, 'Regjistrimi i llogarive është i mbyllur në Supabase. Njoftoni administratorin.'],
+  [/rate limit|for security purposes/i, 'Shumë kërkesa. Prisni pak dhe provoni përsëri.'],
+  [/error sending .*email/i, 'Email-i nuk u dërgua. Njoftoni administratorin.'],
+  [/password.*(weak|at least|should contain|known to be)/i, 'Zgjidhni një fjalëkalim më të fortë.'],
   [/failed to fetch|networkerror|load failed/i, 'Nuk ka lidhje me serverin. Kontrolloni internetin.'],
   [/row-level security|permission denied|unauthorized/i, 'Nuk keni leje për këtë veprim.'],
   [/duplicate key/i, 'Ky regjistrim ekziston tashmë.'],

@@ -5,7 +5,7 @@ import { matchCustomer, customerKey } from '@/lib/customers';
 import { allRows, counted } from '@/lib/rows';
 
 type Row = Record<string, string>;
-export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string; color?: string; fuel?: string };
+export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string; color?: string; fuel?: string; customerId?: string };
 const num = (s: string) => (s === '' || s == null ? null : Number(s));
 const str = (x: unknown) => (x == null ? '' : String(x));
 const day = (x: unknown) => (x ? String(x).slice(0, 10) : '');
@@ -133,7 +133,7 @@ export function useVehicles() {
       setCustomers([...new Set((cs || []).map((c: any) => c.name as string))]);
       const names: Record<string, string> = Object.fromEntries((cs || []).map((c: any) => [c.id, c.name]));
       const back: Record<string, V['status']> = { active: 'Operational', maintenance: 'Maintenance', inactive: 'Archived', sold: 'Archived' };
-      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: due[d.id] || '', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, fuel: d.fuel_type || undefined, stage_detail: d.stage_detail || undefined })));
+      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: due[d.id] || '', customer: names[d.customer_id] || 'Unassigned', customerId: d.customer_id || undefined, vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, fuel: d.fuel_type || undefined, stage_detail: d.stage_detail || undefined })));
     } catch (error) {
       console.error('Vehicle loading failed:', error);
       setVehicles([]);

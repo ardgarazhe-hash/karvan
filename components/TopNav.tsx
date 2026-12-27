@@ -19,7 +19,7 @@ export default function TopNav({ groups, section, name, role, title, onGo, onLan
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [open, setOpen] = useState('');
-  const groupName = (label: string) => label === 'fleet' ? (sq ? 'Flota' : 'Fleet') : label === 'service' ? (sq ? 'Servisi' : 'Workshop') : (sq ? 'Menaxhimi' : 'Management');
+  const groupName = (label: string) => label === 'fleet' ? (sq ? 'Flota' : 'Fleet') : label === 'service' ? (sq ? 'Servisi' : 'Workshop') : label === 'clients' ? (sq ? 'Klientët' : 'Clients') : (sq ? 'Menaxhimi' : 'Management');
   const toggle = (label: string) => setOpen(open === label ? '' : label);
   const go = (key: string) => { setOpen(''); onGo(key); };
 

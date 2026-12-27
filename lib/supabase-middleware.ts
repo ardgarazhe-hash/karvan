@@ -2,8 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export async function updateSession(request: NextRequest) {
-  // Clients open their quote or maintenance plan, and drivers the code on a vehicle, without an account.
-  if (/^\/(quote|vehicle|plan)\//.test(request.nextUrl.pathname)) return NextResponse.next({ request });
+  // Clients open their quote or maintenance plan, drivers the code on a vehicle, and new staff their invitation, without an account.
+  if (/^\/((quote|vehicle|plan|join)\/|reset-password$)/.test(request.nextUrl.pathname)) return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });
 
