@@ -1,6 +1,8 @@
 ﻿'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { matchCustomer, customerKey } from '@/lib/customers';
+import { allRows, counted } from '@/lib/rows';
 
 type Row = Record<string, string>;
 export type V = { id: string; plate: string; make: string; model: string; year: number; engine: string; km: number; status: 'Operational' | 'Maintenance' | 'Attention' | 'Archived'; next: string; customer: string; vin: string; usage_category: 'CITY' | 'HIGHWAY' | 'FULL LOAD'; stage?: string; stage_detail?: string; color?: string; fuel?: string };
@@ -70,7 +72,7 @@ export function useRecords(vehicles: { id: string | number; plate: string }[]) {
     if (!supabase) return setError('Supabase is not configured.');
     const next: Record<string, Row[]> = {};
     for (const [s, m] of Object.entries(maps)) {
-      const { data: d, error: e } = await supabase.from(m.table).select('*').order(m.order, { ascending: false });
+      const { data: d, error: e } = await allRows(() => supabase!.from(m.table).select('*', counted).order(m.order, { ascending: false }).order('id'));
       if (e) return setError(e.message);
       next[s] = (d || []).map(x => m.from(x, plate));
     }
@@ -91,8 +93,21 @@ export function useRecords(vehicles: { id: string | number; plate: string }[]) {
   return { data, save, remove, error };
 }
 
+/** The customer with this name, created if there is none yet. */
+async function customerId(name: string): Promise<{ id: string | null; error?: string }> {
+  if (!name.trim()) return { id: null };
+  const { data, error } = await allRows(() => supabase!.from('customers').select('id,name', counted).order('id'));
+  if (error) return { id: null, error: error.message };
+  const found = matchCustomer(name, data as { id: string; name: string }[]);
+  if (found.error) return { id: null, error: found.error };
+  if (found.id) return { id: found.id };
+  const made = await supabase!.from('customers').insert({ organization_id: await org(), name: name.trim().replace(/\s+/g, ' ') }).select('id').single();
+  return made.error ? { id: null, error: made.error.message } : { id: made.data.id };
+}
+
 export function useVehicles() {
   const [vehicles, setVehicles] = useState<V[]>([]);
+  const [customers, setCustomers] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const load = useCallback(async () => {
     if (!supabase) {
@@ -100,14 +115,25 @@ export function useVehicles() {
       return;
     }
     try {
-      const [{ data, error }, { data: cs }] = await Promise.all([
-        supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
-        supabase.from('customers').select('id,name'),
+      const [{ data, error }, { data: cs, error: customerError }, plans, events] = await Promise.all([
+        allRows(() => supabase!.from('vehicles').select('*', counted).order('created_at', { ascending: false }).order('id')),
+        allRows(() => supabase!.from('customers').select('id,name', counted).order('name').order('id')),
+        allRows(() => supabase!.from('maintenance_plans').select('id,vehicle_id,expected_at,next_due_at', counted).eq('active', true).order('id')),
+        allRows(() => supabase!.from('maintenance_events').select('id,vehicle_id,next_due', counted).not('next_due', 'is', null).order('performed_at', { ascending: false }).order('id')),
       ]);
-      if (error) throw error;
+      // Without the names, saving an edit would remove the customer from the vehicle.
+      if (error || customerError) throw error || customerError;
+      if (plans.error || events.error) console.error('Next services could not be loaded:', plans.error || events.error);
+      // The earliest date of the maintenance plan, or the one written with the last service.
+      const due: Record<string, string> = {};
+      const earliest = (vehicle: string, date: string | null) => { if (date && (!due[vehicle] || date < due[vehicle])) due[vehicle] = date; };
+      const lastEvent = new Set<string>();
+      for (const e of events.data || []) if (!lastEvent.has(e.vehicle_id)) { lastEvent.add(e.vehicle_id); earliest(e.vehicle_id, day(e.next_due)); }
+      for (const p of plans.data || []) earliest(p.vehicle_id, day(p.expected_at || p.next_due_at));
+      setCustomers([...new Set((cs || []).map((c: any) => c.name as string))]);
       const names: Record<string, string> = Object.fromEntries((cs || []).map((c: any) => [c.id, c.name]));
       const back: Record<string, V['status']> = { active: 'Operational', maintenance: 'Maintenance', inactive: 'Archived', sold: 'Archived' };
-      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: d.notes || 'Not scheduled', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, fuel: d.fuel_type || undefined, stage_detail: d.stage_detail || undefined })));
+      setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: due[d.id] || '', customer: names[d.customer_id] || 'Unassigned', vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, fuel: d.fuel_type || undefined, stage_detail: d.stage_detail || undefined })));
     } catch (error) {
       console.error('Vehicle loading failed:', error);
       setVehicles([]);
@@ -118,12 +144,10 @@ export function useVehicles() {
   useEffect(() => { load(); }, [load]);
   const add = async (v: Omit<V, 'id'>, technicianId: string) => {
     if (!supabase) return 'Supabase is not configured.';
-    const o = await org(); let cid: string | null = null;
-    if (v.customer) {
-      const { data: c } = await supabase.from('customers').select('id').eq('name', v.customer).maybeSingle();
-      cid = c?.id ?? (await supabase.from('customers').insert({ organization_id: o, name: v.customer }).select('id').single()).data?.id ?? null;
-    }
-    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: cid, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY', intake_technician_id: technicianId, ...(v.color ? { color: v.color } : {}), ...(v.fuel ? { fuel_type: v.fuel } : {}) });
+    const o = await org();
+    const owner = await customerId(v.customer);
+    if (owner.error) return owner.error;
+    const { error } = await supabase.from('vehicles').insert({ organization_id: o, customer_id: owner.id, registration: v.plate, make: v.make, model: v.model, model_year: v.year, engine: v.engine, current_odometer: v.km, status: vStatus[v.status], vin: v.vin || null, usage_category: v.usage_category || 'CITY', intake_technician_id: technicianId, ...(v.color ? { color: v.color } : {}), ...(v.fuel ? { fuel_type: v.fuel } : {}) });
     if (error) return error.code === '23505' ? 'This plate or VIN already exists.' : error.message;
     await load(); return '';
   };
@@ -131,27 +155,14 @@ export function useVehicles() {
   const update = async (id: string, v: Omit<V, 'id' | 'status'> & { status?: V['status'] }) => {
     if (!supabase) return 'Supabase is not configured.';
     try {
-      const o = await org();
-      let cid: string | null = null;
-
-      if (v.customer.trim()) {
-        const { data: c, error: ce } = await supabase
-          .from('customers').select('id').eq('name', v.customer.trim()).maybeSingle();
-        if (ce) return ce.message;
-        cid = c?.id ?? null;
-
-        if (!cid) {
-          const { data: created, error: createError } = await supabase
-            .from('customers')
-            .insert({ organization_id: o, name: v.customer.trim() })
-            .select('id').single();
-          if (createError) return createError.message;
-          cid = created.id;
-        }
-      }
+      // An unchanged name keeps the customer, also when another one is called the same.
+      const now = vehicles.find(x => x.id === id)?.customer;
+      const same = !!v.customer.trim() && !!now && customerKey(now) === customerKey(v.customer);
+      const owner = same ? null : await customerId(v.customer);
+      if (owner?.error) return owner.error;
 
       const { error } = await supabase.from('vehicles').update({
-        customer_id: cid,
+        ...(owner ? { customer_id: owner.id } : {}),
         registration: v.plate.trim(),
         make: v.make.trim(),
         model: v.model.trim(),
@@ -182,7 +193,7 @@ export function useVehicles() {
     return '';
   };
 
-  return { vehicles, loaded, add, update, archive, reload: load };
+  return { vehicles, customers, loaded, add, update, archive, reload: load };
 }
 
 export type Alert = {
@@ -205,12 +216,12 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
 
     (async () => {
       const [m, d, w, plans, made] = await Promise.all([
-        sb.from('maintenance_events').select('vehicle_id,title,next_due').not('next_due', 'is', null).order('performed_at', { ascending: false }),
-        sb.from('diagnostic_records').select('vehicle_id,fault_code,description').neq('status', 'resolved'),
-        sb.from('work_orders').select('vehicle_id,title').in('status', ['draft', 'open', 'approved', 'in_progress', 'waiting_parts']),
-        sb.from('maintenance_plans').select('id,vehicle_id,name,name_en,next_due_km,next_due_at,active').eq('active', true),
+        allRows(() => sb.from('maintenance_events').select('id,vehicle_id,title,next_due', counted).not('next_due', 'is', null).order('performed_at', { ascending: false }).order('id')),
+        allRows(() => sb.from('diagnostic_records').select('id,vehicle_id,fault_code,description', counted).neq('status', 'resolved').order('id')),
+        allRows(() => sb.from('work_orders').select('id,vehicle_id,title', counted).in('status', ['draft', 'open', 'approved', 'in_progress', 'waiting_parts']).order('id')),
+        allRows(() => sb.from('maintenance_plans').select('id,vehicle_id,name,name_en,next_due_km,next_due_at,active', counted).eq('active', true).order('id')),
         // a service that has its work order already is followed there
-        sb.from('work_order_plans').select('plan_id,work_orders!inner(status)').not('work_orders.status', 'in', '(completed,cancelled)')
+        allRows(() => sb.from('work_order_plans').select('plan_id,work_orders!inner(status)', counted).not('work_orders.status', 'in', '(completed,cancelled)').order('work_order_id').order('plan_id'))
       ]);
 
       const plate = (i: string) => vehicles.find(v => v.id === i)?.plate || '';

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, ScanLine, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allRows, counted } from '@/lib/rows';
 import { dateText, numberLocale, sayError, useLang } from '@/lib/language';
 import { isLate, localDay, partKey, partState, type JobPart, type Part } from '@/lib/stock';
 import type { Target } from '@/lib/tasks';
@@ -41,7 +42,7 @@ export default function Stock({ target, onTargetDone, onChanged, onOpen }: { tar
 
   const load = useCallback(async () => {
     const [p, n, o, m] = await Promise.all([
-      supabase!.rpc('parts_overview'), supabase!.rpc('job_parts_status'),
+      allRows(() => supabase!.rpc('parts_overview', undefined, counted).order('name').order('id')), supabase!.rpc('job_parts_status'),
       supabase!.from('part_orders').select('id,supplier,reference,expected_at,created_at,part_order_lines(id,part_id,quantity,received,unit_cost)').eq('status', 'ordered').order('expected_at', { nullsFirst: false }),
       supabase!.from('stock_movements').select(movementColumns).order('created_at', { ascending: false }).limit(200)
     ]);

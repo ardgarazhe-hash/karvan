@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
+import { allRows, counted } from './rows';
 import type { Alert } from './db';
 import type { JobPart } from './stock';
 
@@ -21,7 +22,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
     sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
       .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
     sb.from('inspections').select('id,vehicle_id,performed_by,vehicles(registration)').neq('status', 'closed'),
-    admin ? sb.from('quotes').select('work_order_id,status,expires_at').neq('status', 'replaced').order('created_at', { ascending: false }) : null,
+    admin ? allRows(() => sb.from('quotes').select('id,work_order_id,status,expires_at', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')) : null,
     admin ? sb.from('vehicles').select('id,registration,stage,stage_detail').in('stage', ['codes', 'unrepaired']).not('status', 'in', '(inactive,sold)') : null,
   ]);
   if (w.error || i.error || q?.error || v?.error) return null;
@@ -39,8 +40,8 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   }
 
   // Maintenance plans: review, then the client's approval. Extra information too.
-  const [programs, approvals] = admin ? await Promise.all([sb.from('service_programs').select('vehicle_id,status,last_error,vehicles(registration,status)').neq('status', 'paused'),
-    sb.from('service_approvals').select('vehicle_id,status,valid_until').neq('status', 'replaced').order('created_at', { ascending: false })]) : [null, null];
+  const [programs, approvals] = admin ? await Promise.all([allRows(() => sb.from('service_programs').select('vehicle_id,status,last_error,vehicles(registration,status)', counted).neq('status', 'paused').order('vehicle_id')),
+    allRows(() => sb.from('service_approvals').select('id,vehicle_id,status,valid_until', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id'))]) : [null, null];
   const approval = (vehicle: string) => (approvals?.data || []).find((x: any) => x.vehicle_id === vehicle) as any;
   for (const p of (programs?.data || []) as any[]) {
     if (!p.vehicles || ['inactive', 'sold'].includes(p.vehicles.status)) continue;

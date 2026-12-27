@@ -1699,6 +1699,7 @@ html{scroll-padding-top:86px}
 .parts-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.parts-head>div:first-child{flex:1 1 260px}
 .parts-panel h3{margin:0;font-size:18px}.parts-panel p{margin:4px 0 0;color:#cfd0d2}
 .parts-actions{display:flex;gap:10px;flex-wrap:wrap}
+.modal .form-grid label{align-content:start}
 .form-grid small{font-weight:400;font-size:13px;color:#b3b5b8}
 .pause-switch{display:flex;gap:14px;align-items:flex-start;cursor:pointer}.pause-switch input{width:24px;height:24px;flex-shrink:0;accent-color:#cf9f68}.pause-switch b{display:block;font-size:18px}
 .stage-track{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}

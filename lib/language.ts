@@ -112,6 +112,7 @@ const messages: Pair[] = [
   ['Ndodhi një gabim.', 'Error'],
   ['Kjo targë ose ky VIN ekziston tashmë.', 'This plate or VIN already exists.'],
   ['Automjeti nuk u përditësua.', 'Error updating vehicle.'],
+  ['Disa klientë kanë këtë emër. Jepini më parë secilit një emër të ndryshëm te Klientët.', 'Several customers have this name. Give each one a different name under Customers first.'],
   ['Ky numër patente ekziston tashmë.', 'This license number already exists.'],
   ['Të dhënat nuk u ngarkuan.', 'Data loading failed.'],
   ['Kodi QR nuk u krijua.', 'QR generation failed.'],

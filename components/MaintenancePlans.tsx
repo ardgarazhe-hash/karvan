@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allRows, counted } from '@/lib/rows';
 import { dateText, fuelText, fuels, numberLocale, say, sayError, useLang, visitText } from '@/lib/language';
 import type { Target } from '@/lib/tasks';
 import ServiceLink from './ServiceLink';
@@ -67,11 +68,11 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
 
   const load = useCallback(async () => {
     const [p, m, a, w, t, h] = await Promise.all([
-      supabase!.from('service_programs').select('*'), supabase!.from('maintenance_plans').select('*').order('name'),
-      supabase!.from('service_approvals').select('id,vehicle_id,status,client_name,client_note,responded_at,valid_until,recorded_by').neq('status', 'replaced').order('created_at', { ascending: false }),
+      allRows(() => supabase!.from('service_programs').select('*', counted).order('vehicle_id')), allRows(() => supabase!.from('maintenance_plans').select('*', counted).order('name').order('id')),
+      allRows(() => supabase!.from('service_approvals').select('id,vehicle_id,status,client_name,client_note,responded_at,valid_until,recorded_by', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')),
       supabase!.from('work_orders').select('id,vehicle_id,appointment_at,appointment_state').eq('planned_service', true).in('status', ['open', 'approved', 'in_progress', 'waiting_parts']),
       supabase!.from('profiles').select('id,full_name').eq('role', 'technician').eq('active', true).order('full_name'),
-      supabase!.from('maintenance_events').select('id,vehicle_id,title,next_due').not('next_due', 'is', null).order('next_due')
+      allRows(() => supabase!.from('maintenance_events').select('id,vehicle_id,title,next_due', counted).not('next_due', 'is', null).order('next_due').order('id'))
     ]);
     const error = p.error || m.error || a.error || w.error || t.error || h.error;
     if (error) { setMsg(error.message); return null; }

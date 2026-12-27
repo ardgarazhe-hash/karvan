@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { allRows, counted } from '@/lib/rows';
 import { OrderExtras } from './Extras';
 import { Evaluation, QuoteEditor, type Finding } from './OrderEvaluation';
 import JobFiles from './JobFiles';
@@ -161,9 +162,9 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
     setError('');
 
     const [workResult, techResult] = await Promise.all([
-      supabase.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_note,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,appointment_note,client_confirmed_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)')
-        .order('created_at', { ascending: false }),
+      allRows(() => supabase!.from('work_orders')
+        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_note,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,appointment_note,client_confirmed_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)', counted)
+        .order('created_at', { ascending: false }).order('id')),
       supabase.from('profiles')
         .select('id,full_name')
         .eq('role', 'technician')

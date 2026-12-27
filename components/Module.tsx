@@ -46,10 +46,11 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
     {supabase && <button className="secondary-btn" style={{ marginLeft: 10 }} onClick={async () => { await supabase!.auth.signOut(); location.href = '/login'; }}>{sq ? 'Dil' : 'Sign out'}</button>}</div>;
 
   if (section === 'reports') {
-    const sum = (plate: string, m: string) => (data[m] || []).filter(r => r.vehicle === plate && !r.order) // a job in the service history is counted under work orders
+    const sum = (plate: string, m: string) => (data[m] || []).filter(r => r.vehicle === plate && !r.order // a job in the service history is counted under work orders
+      && (m !== 'workOrders' || r.status === 'done')) // quotes, open jobs and cancelled jobs are not costs
       .reduce((n, r) => n + (Number(r.cost) || 0) + (Number(r.partsCost) || 0), 0);
     const cols = ['maintenance','workOrders','parts'];
-    return <div className="panel table-panel"><div className="panel-head"><h2>{sq ? 'Kosto për automjet (EUR)' : 'Cost per vehicle (EUR)'}</h2></div><div className="table-wrap"><table>
+    return <div className="panel table-panel"><div className="panel-head"><div><h2>{sq ? 'Kosto për automjet (EUR)' : 'Cost per vehicle (EUR)'}</h2><p>{sq ? 'Llogariten vetëm urdhrat e punës të përfunduar.' : 'Only completed work orders are counted.'}</p></div></div>{error && <p role="alert" className="form-error">{sayError(error, lang)}</p>}<div className="table-wrap"><table>
       <thead><tr>{(sq ? ['Targa','Mirëmbajtja','Urdhra pune','Shpenzime','Totali'] : ['Plate','Maintenance','Work orders','Expenses','Total']).map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{vehicles.map((v, i) => { const c = cols.map(m => sum(v.plate, m)); return <tr key={i}><td>{v.plate}</td>{c.map((n, j) => <td key={j}>{n.toFixed(2)}</td>)}<td><b>{c.reduce((a, b) => a + b, 0).toFixed(2)}</b></td></tr>; })}</tbody>
     </table></div></div>;

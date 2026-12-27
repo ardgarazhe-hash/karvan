@@ -122,6 +122,8 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/CircularCommandCenter.tsx` | Circular dashboard |
 | `components/LanguageSelect.tsx` | Language dropdown: Shqip / English |
 | `lib/db.ts` | Most data loading and saving |
+| `lib/rows.ts` | `allRows`: loads a whole list, past the limit of 1000 rows per request |
+| `lib/customers.ts` | Matches a typed customer name with an existing customer |
 | `lib/obd.ts` | Reads VIN, mileage and DTC codes (`P0301` style, or any code in a DTC / Description / State / System table, such as VW `01064`) from a scanner PDF |
 | `lib/i18n.ts` | Shared interface text in both languages |
 | `lib/language.ts` | Language setting, translations of messages and stored content, dates |
@@ -198,6 +200,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Put database changes in a new numbered file in `supabase/`. Don't edit migrations that have already been run.
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
+- Load lists that keep growing with `allRows` and `counted`, ordered by a unique column last. A plain `select` stops at 1000 rows without an error.
 - `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql` and `021_service_plans.sql` must be run in Supabase before this version of the app is used.
 - Signed-out visitors may only call `get_quote`, `respond_quote`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), and with the client's plan link `get_service_plan`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.

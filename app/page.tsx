@@ -24,6 +24,9 @@ import VehicleFile from '@/components/VehicleFile';
 import DriverReports from '@/components/DriverReports';
 import { CarPaint, ColorPicker, Plate } from '@/components/CarLook';
 import { useVehicles, useAlerts } from '@/lib/db';
+import { customerKey } from '@/lib/customers';
+import { localDay } from '@/lib/stock';
+import { allRows, counted } from '@/lib/rows';
 import * as QRCode from 'qrcode';
 
 type Vehicle = { id:string|number; plate:string; make:string; model:string; year:number; engine:string; km:number; status:'Operational'|'Maintenance'|'Attention'|'Archived'; next:string; customer:string; vin:string; usage_category:'CITY'|'HIGHWAY'|'FULL LOAD'; stage?:string; stage_detail?:string; color?:string; fuel?:string };
@@ -66,7 +69,7 @@ export default function Home(){
   })();
   return ()=>{alive=false};
  },[]);
- const [lang]=useLang(); const t=copy[lang]; const [section,setSection]=useState('dashboard'); const [commandMode,setMode]=useState(true); const setCommandMode=(on:boolean)=>{setMode(on);try{localStorage.setItem('karvan-dashboard',on?'circular':'classic')}catch{}}; useEffect(()=>{try{if(localStorage.getItem('karvan-dashboard')==='classic')setMode(false)}catch{}},[]); const [maintenanceView,setMaintenanceView]=useState<'history'|'plans'>('history'); const {vehicles,loaded,add:dbAdd,update:dbUpdate,archive:dbArchive,reload:reloadVehicles}=useVehicles(); const al=useAlerts(vehicles,section); const activeVehicles=vehicles.filter(v=>v.status!=="Archived"); const fleetTotal=activeVehicles.length; const ok=activeVehicles.filter(v=>v.status==="Operational").length; const maintenanceVehicles=activeVehicles.filter(v=>v.status==="Maintenance").length; const attentionVehicles=activeVehicles.filter(v=>v.status==="Attention").length; const due=al.overdue+al.soon; const att=al.faultVehicles; const [today,setToday]=useState(''); useEffect(()=>{setToday(dateText(new Date(),lang,'full'))},[lang]); const [query,setQuery]=useState(''); const [showAdd,setShowAdd]=useState(false); const [notice,setNotice]=useState(''); 
+ const [lang]=useLang(); const t=copy[lang]; const [section,setSection]=useState('dashboard'); const [commandMode,setMode]=useState(true); const setCommandMode=(on:boolean)=>{setMode(on);try{localStorage.setItem('karvan-dashboard',on?'circular':'classic')}catch{}}; useEffect(()=>{try{if(localStorage.getItem('karvan-dashboard')==='classic')setMode(false)}catch{}},[]); const [maintenanceView,setMaintenanceView]=useState<'history'|'plans'>('history'); const {vehicles,customers,loaded,add:dbAdd,update:dbUpdate,archive:dbArchive,reload:reloadVehicles}=useVehicles(); const al=useAlerts(vehicles,section); const activeVehicles=vehicles.filter(v=>v.status!=="Archived"); const fleetTotal=activeVehicles.length; const ok=activeVehicles.filter(v=>v.status==="Operational").length; const maintenanceVehicles=activeVehicles.filter(v=>v.status==="Maintenance").length; const attentionVehicles=activeVehicles.filter(v=>v.status==="Attention").length; const due=al.overdue+al.soon; const att=al.faultVehicles; const [today,setToday]=useState(''); useEffect(()=>{setToday(dateText(new Date(),lang,'full'))},[lang]); const [query,setQuery]=useState(''); const [showAdd,setShowAdd]=useState(false); const [notice,setNotice]=useState(''); 
  const [form,setForm]=useState({plate:'',make:'',model:'',year:'2022',engine:'',km:'0',customer:'',vin:'',usage_category:'CITY',color:'',fuel:''}); const [editingId,setEditingId]=useState<string|null>(null); const [showArchived,setShowArchived]=useState(false); const [openedVehicle,setSelectedVehicle]=useState<Vehicle|null>(null);
  // Always show the latest data, also after an edit or an automatic update.
  const selectedVehicle=openedVehicle&&(vehicles.find(v=>v.id===openedVehicle.id)||openedVehicle);
@@ -243,7 +246,7 @@ export default function Home(){
    </div>
    <footer><span>© 2026 KARVAN Fleet Control</span><span><i className="online-dot"/> {lang==='sq'?'Sistemi aktiv':'System active'} · v1.0.0</span></footer>
   </section>
-  {showAdd&&role!=='technician'&&<div className="modal-backdrop" onClick={()=>setShowAdd(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">{lang==="sq"?"REGJISTRI I FLOTËS":"FLEET DATABASE"}</div><h2>{editingId?(lang==="sq"?"Ndrysho automjetin":"Edit vehicle"):t.addVehicle}</h2></div><button className="icon-btn" onClick={()=>setShowAdd(false)}><X/></button></div><div className="form-grid">{([['plate',t.plate],['make',lang==='sq'?'Marka':'Make'],['model',lang==='sq'?'Modeli':'Model'],['year',t.year],['engine',t.engine],['km',t.mileage],['customer',t.customer],['vin',t.vin]] as const).map(([key,label])=><label key={key}>{label}<input value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})} placeholder={label}/></label>)}</div><ColorPicker value={form.color} onChange={color=>setForm({...form,color})}/><label className="usage-field">{lang==='sq'?'Karburanti':'Fuel'}<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option value="">{lang==='sq'?'Zgjidh karburantin':'Select the fuel'}</option>{fuels.map(x=><option key={x} value={x}>{fuelText(x,lang)}</option>)}</select></label><label className="usage-field">{lang==='sq'?'Kategoria e përdorimit':'Usage category'}<select value={form.usage_category} onChange={e=>setForm({...form,usage_category:e.target.value as Vehicle['usage_category']})}><option value="CITY">{usageText("CITY",lang)}</option><option value="HIGHWAY">{usageText("HIGHWAY",lang)}</option><option value="FULL LOAD">{usageText("FULL LOAD",lang)}</option></select></label>{!editingId&&<label className="usage-field">{lang==='sq'?'Tekniku për inspektimin fillestar':'Technician for the first inspection'}<select value={technicianId} onChange={e=>setTechnicianId(e.target.value)}><option value="">{technicians.length?(lang==='sq'?'Zgjidh teknikun':'Select technician'):(lang==='sq'?'Nuk ka teknik aktiv':'No active technician')}</option>{technicians.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>}{notice&&<p style={{color:'#b42318',margin:'12px 0 0'}}>{sayError(notice,lang)}</p>}<div className="modal-actions"><button className="secondary-btn" onClick={()=>setShowAdd(false)}>{t.cancel}</button><button className="primary-btn" onClick={editingId?saveEdit:addVehicle}>{t.save} {lang==='sq'?'automjetin':'vehicle'}</button></div></div></div>}
+  {showAdd&&role!=='technician'&&<div className="modal-backdrop" onClick={()=>setShowAdd(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">{lang==="sq"?"REGJISTRI I FLOTËS":"FLEET DATABASE"}</div><h2>{editingId?(lang==="sq"?"Ndrysho automjetin":"Edit vehicle"):t.addVehicle}</h2></div><button className="icon-btn" onClick={()=>setShowAdd(false)}><X/></button></div><div className="form-grid">{([['plate',t.plate],['make',lang==='sq'?'Marka':'Make'],['model',lang==='sq'?'Modeli':'Model'],['year',t.year],['engine',t.engine],['km',t.mileage],['customer',t.customer],['vin',t.vin]] as const).map(([key,label])=><label key={key}>{label}<input value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})} placeholder={label} list={key==='customer'?'customer-names':undefined}/>{key==='customer'&&form.customer.trim()&&!customers.some(c=>customerKey(c)===customerKey(form.customer))&&<small>{lang==='sq'?'Klient i ri: do të shtohet kur të ruani.':'New customer: will be added when you save.'}</small>}</label>)}<datalist id="customer-names">{customers.map(c=><option key={c} value={c}/>)}</datalist></div><ColorPicker value={form.color} onChange={color=>setForm({...form,color})}/><label className="usage-field">{lang==='sq'?'Karburanti':'Fuel'}<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option value="">{lang==='sq'?'Zgjidh karburantin':'Select the fuel'}</option>{fuels.map(x=><option key={x} value={x}>{fuelText(x,lang)}</option>)}</select></label><label className="usage-field">{lang==='sq'?'Kategoria e përdorimit':'Usage category'}<select value={form.usage_category} onChange={e=>setForm({...form,usage_category:e.target.value as Vehicle['usage_category']})}><option value="CITY">{usageText("CITY",lang)}</option><option value="HIGHWAY">{usageText("HIGHWAY",lang)}</option><option value="FULL LOAD">{usageText("FULL LOAD",lang)}</option></select></label>{!editingId&&<label className="usage-field">{lang==='sq'?'Tekniku për inspektimin fillestar':'Technician for the first inspection'}<select value={technicianId} onChange={e=>setTechnicianId(e.target.value)}><option value="">{technicians.length?(lang==='sq'?'Zgjidh teknikun':'Select technician'):(lang==='sq'?'Nuk ka teknik aktiv':'No active technician')}</option>{technicians.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>}{notice&&<p style={{color:'#b42318',margin:'12px 0 0'}}>{sayError(notice,lang)}</p>}<div className="modal-actions"><button className="secondary-btn" onClick={()=>setShowAdd(false)}>{t.cancel}</button><button className="primary-btn" onClick={editingId?saveEdit:addVehicle}>{t.save} {lang==='sq'?'automjetin':'vehicle'}</button></div></div></div>}
  </main>
 }
 function Stat({icon,label,value,delta,good,warn,danger,onClick}:{icon:React.ReactNode,label:string,value:string,delta:string,good?:boolean,warn?:boolean,danger?:boolean,onClick?:()=>void}){return <div className="stat-card" onClick={onClick} style={onClick?{cursor:'pointer'}:undefined}><div className="stat-top"><span className="stat-icon">{icon}</span><span className={`stat-delta ${good?'good':warn?'warn':danger?'danger':''}`}>{good?<ArrowUpRight size={13}/>:warn||danger?<ArrowDownRight size={13}/>:null}{delta}</span></div><div className="stat-value">{value}</div><div className="stat-label">{label}</div></div>}
@@ -284,7 +287,7 @@ function VehicleCards({vehicles,t,lang,onOpen,onEdit,onArchive,onRestore}:{vehic
     <dl>
      <div><dt>{t.mileage}</dt><dd>{v.km.toLocaleString(numberLocale(lang))} km</dd></div>
      <div><dt>{t.customer}</dt><dd>{say(v.customer,lang)}</dd></div>
-     <div><dt>{t.nextService}</dt><dd>{say(v.next,lang)}</dd></div>
+     <div><dt>{t.nextService}</dt><dd>{v.next?dateText(localDay(v.next),lang):say('Not scheduled',lang)}</dd></div>
     </dl>
     <div className="vehicle-actions">{v.status==="Archived"?<button className="action-btn" onClick={()=>onRestore(v)}><RotateCcw size={16}/>{lang==="sq"?"Rikthe":"Restore"}</button>:<><button className="action-btn" onClick={()=>onEdit(v)}><Pencil size={16}/>{lang==="sq"?"Ndrysho":"Edit"}</button><button className="action-btn danger" onClick={()=>onArchive(v.id)}><Archive size={16}/>{lang==="sq"?"Arkivo":"Archive"}</button></>}</div>
    </article>)}
@@ -630,19 +633,19 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
    setError("");
 
    const [p,h,w,made]=await Promise.all([
-    supabase.from("maintenance_plans")
-     .select("id,vehicle_id,name,name_en,last_done_at,next_due_km,next_due_at,expected_at,active")
-     .eq("active",true),
-    supabase.from("maintenance_events")
-     .select("id,vehicle_id,title,performed_at,odometer,next_due")
-     .not("next_due","is",null),
-    supabase.from("work_orders")
-     .select("id,vehicle_id,order_number,title,complaint,status,appointment_at,visit_type,duration_minutes,technician_name,second_visit_at,parts_waiting_since,parts_note,planned_service,appointment_state")
+    allRows(()=>supabase!.from("maintenance_plans")
+     .select("id,vehicle_id,name,name_en,last_done_at,next_due_km,next_due_at,expected_at,active",counted)
+     .eq("active",true).order("id")),
+    allRows(()=>supabase!.from("maintenance_events")
+     .select("id,vehicle_id,title,performed_at,odometer,next_due",counted)
+     .not("next_due","is",null).order("id")),
+    allRows(()=>supabase!.from("work_orders")
+     .select("id,vehicle_id,order_number,title,complaint,status,appointment_at,visit_type,duration_minutes,technician_name,second_visit_at,parts_waiting_since,parts_note,planned_service,appointment_state",counted)
      .or("appointment_at.not.is.null,second_visit_at.not.is.null,parts_waiting_since.not.is.null")
      .neq("status","cancelled")
-     .order("appointment_at",{ascending:true}),
+     .order("appointment_at",{ascending:true}).order("id")),
     // services that already have a work order are shown as that appointment
-    supabase.from("work_order_plans").select("plan_id,work_orders!inner(status)").not("work_orders.status","in","(completed,cancelled)")
+    allRows(()=>supabase!.from("work_order_plans").select("plan_id,work_orders!inner(status)",counted).not("work_orders.status","in","(completed,cancelled)").order("work_order_id").order("plan_id"))
    ]);
 
    if(!alive)return;

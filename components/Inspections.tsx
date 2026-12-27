@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { allRows, counted } from '@/lib/rows';
 import { say, sayError, severityText } from '@/lib/language';
 import { readReport, type ObdReport } from '@/lib/obd';
 import { ArrowLeft, Check, FileText, Plus, ScanLine, X } from 'lucide-react';
@@ -41,7 +42,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const load = useCallback(async () => {
-    const r = await db.from('inspections').select('*,vehicles(registration,make,model,vin)').order('started_at', { ascending: false });
+    const r = await allRows(() => db.from('inspections').select('*,vehicles(registration,make,model,vin)', counted).order('started_at', { ascending: false }).order('id'));
     if (r.error) { setMsg(r.error.message); return []; }
     setList(r.data || []);
     if (!admin) return r.data || [];
