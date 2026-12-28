@@ -1,16 +1,18 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { dateText, numberLocale, sayError, useLang } from '@/lib/language';
 import type { Item } from '@/lib/clients';
 import ClientMessage, { clientOf, hello, type Message } from './ClientMessage';
 import { sentState } from './SentList';
 
-export type Addition = { id: string; status: 'sent' | 'accepted' | 'declined'; reason: string | null; items: (Item & { type: string; unit_price: number })[]; total: number; client_name: string | null; client_note: string | null; expires_at: string; responded_at: string | null };
-type Line = { type: string; description: string; quantity: string; unit_price: string };
+export type Addition = { id: string; status: 'sent' | 'accepted' | 'declined'; reason: string | null; items: (Item & { type: string; unit_price: number; job_part?: string })[]; total: number; client_name: string | null; client_note: string | null; expires_at: string; responded_at: string | null };
+/** A part the technician asked for, confirmed by the admin, that still has to be offered to the client. */
+export type ReadyPart = { id: string; description: string; quantity: number; price: number };
+type Line = { job_part?: string; type: string; description: string; quantity: string; unit_price: string };
 
 /** Extra work found after the client accepted. It is a new phase of the same quote, and joins the job once it is accepted. */
-export default function QuoteAdditions({ order, rows, editable, onChanged }: { order: { id: string; vehicle_id: string }; rows: Addition[]; editable: boolean; onChanged: () => void }) {
+export default function QuoteAdditions({ order, rows, ready, editable, onChanged }: { order: { id: string; vehicle_id: string }; rows: Addition[]; ready: ReadyPart[]; editable: boolean; onChanged: () => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [lines, setLines] = useState<Line[] | null>(null);
@@ -22,7 +24,14 @@ export default function QuoteAdditions({ order, rows, editable, onChanged }: { o
   const waiting = rows.find(a => a.status === 'sent');
   const total = (lines || []).reduce((n, x) => n + (Number(x.quantity) || 0) * (Number(x.unit_price) || 0), 0);
   const blank = (type: string): Line => ({ type, description: '', quantity: '1', unit_price: '' });
-  const start = () => { setMsg(''); setMessage(null); setReason(waiting?.reason || ''); setLines(waiting ? waiting.items.map(i => ({ type: i.type, description: i.sq, quantity: String(i.quantity ?? 1), unit_price: String(i.unit_price) })) : [blank('labour')]); };
+  const start = () => {
+    setMsg(''); setMessage(null); setReason(waiting?.reason || '');
+    setLines([...(waiting?.items || []).map(i => ({ job_part: i.job_part, type: i.type, description: i.sq, quantity: String(i.quantity ?? 1), unit_price: String(i.unit_price) })),
+      ...ready.map(p => ({ job_part: p.id, type: 'part', description: p.description, quantity: String(p.quantity), unit_price: String(p.price) })), ...(waiting ? [] : [blank('labour')])]);
+  };
+  // Confirmed parts open the form by themselves, so only the labour is left to fill in.
+  const readyIds = ready.map(p => p.id).join();
+  useEffect(() => { if (readyIds && editable && !lines) start(); }, [readyIds, editable]); // eslint-disable-line react-hooks/exhaustive-deps
   const edit = (n: number, patch: Partial<Line>) => setLines(a => a!.map((x, i) => i === n ? { ...x, ...patch } : x));
 
   const send = async (phone: boolean) => {
@@ -59,7 +68,9 @@ export default function QuoteAdditions({ order, rows, editable, onChanged }: { o
     </section>; })}
     {editable && !waiting && !lines && <><p className="muted">{sq ? 'Klienti e pranoi ofertën, prandaj rreshtat e saj nuk ndryshojnë. Punën e re shtojeni si fazë të re.' : 'The client accepted the quote, so its lines do not change. Add new work as a new phase.'}</p>
       <button type="button" className="secondary-btn" onClick={start}>{sq ? '+ Shto punë shtesë' : '+ Add extra work'}</button></>}
+    {ready.length > 0 && editable && !lines && waiting && <p className="muted">{sq ? 'Ka pjesë të reja të konfirmuara. Shtypni “Ndrysho ose dërgo përsëri” për t’i shtuar.' : 'There are newly confirmed parts. Press “Change or send again” to add them.'}</p>}
     {lines && <div className="phase addition-form"><h3>{sq ? 'Punë shtesë' : 'Extra work'}</h3>
+      {lines.some(x => x.job_part) && <p>{sq ? 'Pjesët e kërkuara nga tekniku janë gati. Shtoni punën dhe dërgojani klientit.' : 'The parts the technician asked for are ready. Add the labour and send it to the client.'}</p>}
       <div className="quote-line quote-head"><span>{sq ? 'Përshkrimi' : 'Description'}</span><span>{sq ? 'Sasia' : 'Quantity'}</span><span>{sq ? 'Çmimi' : 'Price'}</span><span>{sq ? 'Shuma' : 'Amount'}</span><span /></div>
       {lines.map((x, n) => <div className="quote-line" key={n}>
         <input aria-label={sq ? 'Përshkrimi' : 'Description'} maxLength={500} placeholder={x.type === 'part' ? (sq ? 'Pjesa' : 'Part') : (sq ? 'Puna' : 'Labour')} value={x.description} onChange={e => edit(n, { description: e.target.value })} />

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { dateText, numberLocale, say, sayError, severityText, useLang } from '@/lib/language';
 import ClientMessage, { clientOf, hello, type Message } from './ClientMessage';
-import QuoteAdditions, { type Addition } from './QuoteAdditions';
+import QuoteAdditions, { type Addition, type ReadyPart } from './QuoteAdditions';
 import { partsDay } from './PartRequests';
 import { localDay } from '@/lib/stock';
 
@@ -37,7 +37,8 @@ export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { i
   const [quote, setQuote] = useState<Quote | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [additions, setAdditions] = useState<Addition[]>([]);
-  const [parts, setParts] = useState<{ confirmed_at: string | null; available_on: string | null }[]>([]);
+  const [parts, setParts] = useState<{ id: string; description: string; quantity: number; confirmed_at: string | null; approved_at: string | null; client_state: string | null; available_on: string | null }[]>([]);
+  const [prices, setPrices] = useState(new Map<string, number>());
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const agreed = !!order.client_confirmed_at && (!quote || quote.status === 'accepted');
@@ -45,15 +46,16 @@ export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { i
   const money = (n: number) => n.toLocaleString(numberLocale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const load = useCallback(async () => {
-    const [a, b, c, d] = await Promise.all([
+    const [a, b, c, d, e] = await Promise.all([
       supabase!.from('work_order_items').select('id,item_type,description,description_en,quantity,unit_price').eq('work_order_id', order.id).order('item_type', { ascending: false }).order('description'),
       supabase!.from('quotes').select('id,status,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'replaced').order('created_at', { ascending: false }).limit(1),
       supabase!.from('quote_additions').select('id,status,reason,items,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'withdrawn').order('number'),
-      supabase!.from('job_parts').select('confirmed_at,available_on').eq('work_order_id', order.id),
+      supabase!.from('job_parts').select('id,description,quantity,confirmed_at,approved_at,client_state,available_on').eq('work_order_id', order.id).order('created_at').order('id'),
+      supabase!.from('job_part_prices').select('job_part_id,price').eq('work_order_id', order.id),
     ]);
-    const failed = a.error || b.error || c.error || d.error;
+    const failed = a.error || b.error || c.error || d.error || e.error;
     if (failed) return setMsg(failed.message);
-    setAdditions((c.data || []) as Addition[]); setParts(d.data || []);
+    setAdditions((c.data || []) as Addition[]); setParts(d.data || []); setPrices(new Map((e.data || []).map(x => [x.job_part_id, Number(x.price)])));
     setLines((a.data || []) as Line[]); setRemoved([]); setQuote((b.data?.[0] as Quote) || null);
   }, [order.id]);
   useEffect(() => { void load(); }, [load]);
@@ -97,6 +99,8 @@ export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { i
   });
 
   const asked = open ? parts.filter(p => !p.confirmed_at).length : 0, day = open ? partsDay(parts) : '';
+  // Confirmed parts from the repair that the client has not been asked about.
+  const ready: ReadyPart[] = parts.filter(p => p.confirmed_at && !p.approved_at && !p.client_state).map(p => ({ id: p.id, description: p.description, quantity: Number(p.quantity), price: prices.get(p.id) || 0 }));
   const total = lines.reduce((n, x) => n + (Number(x.quantity) || 0) * (Number(x.unit_price) || 0), 0);
   const state = !quote ? '' : quote.status === 'accepted' ? (sq ? 'Klienti e pranoi ofertën' : 'The client accepted the quote')
     : quote.status === 'declined' ? (sq ? 'Klienti e refuzoi ofertën' : 'The client declined the quote')
@@ -126,6 +130,6 @@ export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { i
     </div>}
     {message && <div className="service-link"><ClientMessage message={message} /></div>}
     {msg && <p role="status">{sayError(msg, lang)}</p>}
-    <QuoteAdditions order={order} rows={additions} editable={agreed && !['draft', 'completed', 'cancelled'].includes(order.status)} onChanged={() => { void load(); onAdded(); }} />
+    <QuoteAdditions order={order} rows={additions} ready={ready} editable={agreed && !['draft', 'completed', 'cancelled'].includes(order.status)} onChanged={() => { void load(); onAdded(); }} />
   </div>;
 }

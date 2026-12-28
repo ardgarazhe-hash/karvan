@@ -48,8 +48,8 @@ export default function Stock({ target, onTargetDone, onChanged, onOpen }: { tar
       allRows(() => supabase!.rpc('parts_overview', undefined, counted).order('name').order('id')), supabase!.rpc('job_parts_status'),
       supabase!.from('part_orders').select('id,supplier,reference,expected_at,created_at,part_order_lines(id,part_id,quantity,received,unit_cost)').eq('status', 'ordered').order('expected_at', { nullsFirst: false }),
       supabase!.from('stock_movements').select(movementColumns).order('created_at', { ascending: false }).limit(200),
-      allRows(() => supabase!.from('job_parts').select('id,work_order_id,source_item_id,part_id,description,description_en,quantity,work_order_items(unit_price),work_orders!inner(order_number,assigned_to,created_at,evaluation,status,vehicles!work_orders_vehicle_id_fkey(registration,make,model))', counted)
-        .is('confirmed_at', null).eq('work_orders.status', 'open').order('created_at').order('description').order('id')),
+      allRows(() => supabase!.from('job_parts').select('id,work_order_id,source_item_id,created_at,part_id,description,description_en,quantity,work_order_items(unit_price),work_orders!inner(client_confirmed_at,source_inspection_id,parent_order_id,planned_service,order_number,assigned_to,created_at,evaluation,status,vehicles!work_orders_vehicle_id_fkey(registration,make,model))', counted)
+        .is('confirmed_at', null).not('work_orders.status', 'in', '(completed,cancelled)').order('created_at').order('description').order('id')),
       supabase!.from('profiles').select('id,full_name').eq('role', 'technician')
     ]);
     const failed = p.error || n.error || o.error || m.error || r.error || t.error;

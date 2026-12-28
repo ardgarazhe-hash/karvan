@@ -45,11 +45,12 @@ export default function JobParts({ orderId, admin, editable }: { orderId: string
       <span className={`status ${s.tone}`}>{s.label}</span>
       {admin && editable && r.state !== 'used' && <button type="button" className="text-btn" aria-label={`${sq ? 'Hiq' : 'Remove'}: ${r.description}`} onClick={() => void remove(r)}><Trash2 size={18} /></button>}</li>; })}</ul>
       : <p className="muted">{sq ? 'Asnjë pjesë.' : 'No parts.'}</p>}
+    {editable && !admin && <p className="muted">{sq ? 'Pjesët që shtoni i shkojnë administratorit si kërkesë. Ato porositen pasi të konfirmohen dhe t’i pranojë klienti.' : 'Parts you add go to the admin as a request. They are ordered once they are confirmed and the client accepts them.'}</p>}
     {editable && <div className="part-add">
       <input value={form.text} maxLength={200} placeholder={sq ? 'Numri OEM ose emri i pjesës' : 'OEM number or part name'} aria-label={sq ? 'Numri OEM ose emri i pjesës' : 'OEM number or part name'} onChange={e => setForm({ ...form, text: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />
       <button type="button" className="secondary-btn" aria-label={sq ? 'Skano me kamerë' : 'Scan with camera'} onClick={() => setScan(true)}><ScanLine size={20} /></button>
       <input type="number" min="0.01" step="any" value={form.quantity} aria-label={sq ? 'Sasia' : 'Quantity'} onChange={e => setForm({ ...form, quantity: e.target.value })} />
-      <button type="button" className="secondary-btn" disabled={busy} onClick={() => void add()}>{sq ? 'Shto pjesën' : 'Add part'}</button></div>}
+      <button type="button" className="secondary-btn" disabled={busy} onClick={() => void add()}>{admin ? (sq ? 'Shto pjesën' : 'Add part') : (sq ? 'Kërko pjesën' : 'Request the part')}</button></div>}
     {msg && <p role="status" className="form-error">{sayError(msg, lang)}</p>}
     {scan && <CodeScanner onClose={() => setScan(false)} onCode={code => { setScan(false); setForm(f => ({ ...f, text: code })); }} />}
   </section>;

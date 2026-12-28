@@ -34,12 +34,13 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
 
   // Stock is extra information: the job steps still show if it cannot be read.
   const [needed, late, asked] = admin ? await Promise.all([sb.rpc('job_parts_status'), sb.from('part_orders').select('id,supplier,expected_at').eq('status', 'ordered').lt('expected_at', localDate()),
-    allRows(() => sb.from('job_parts').select('id,work_order_id,work_orders!inner(status)', counted).is('confirmed_at', null).eq('work_orders.status', 'open').order('id'))]) : [null, null, null];
-  const requests = new Set((asked?.data || []).map((x: any) => x.work_order_id as string)); // parts that wait for price and availability
+    allRows(() => sb.from('job_parts').select('id,work_order_id,confirmed_at,work_orders!inner(status)', counted).or('confirmed_at.is.null,and(approved_at.is.null,client_state.is.null)').not('work_orders.status', 'in', '(completed,cancelled)').order('id'))]) : [null, null, null];
+  const requests = new Set((asked?.data || []).filter((x: any) => !x.confirmed_at).map((x: any) => x.work_order_id as string)); // parts that wait for price and availability
+  const offers = new Set((asked?.data || []).filter((x: any) => x.confirmed_at).map((x: any) => x.work_order_id as string)); // confirmed during the repair, the client was not asked yet
   const needs = ((needed?.data || []) as JobPart[]).filter(n => n.counted && n.state !== 'used');
   for (const o of (late?.data || []) as any[])
     tasks.push({ key: `${o.id}:delivery_late:${o.expected_at}`, vehicleId: '', plate: o.supplier, step: 'delivery_late', detail: `${o.expected_at}T12:00:00`, mine: true, ring: true, target: { kind: 'stock', id: o.id, focus: 'incoming' } });
-  for (const id of new Set(needs.filter(n => ['unlinked', 'to_order'].includes(n.state) && !requests.has(n.work_order_id)).map(n => n.work_order_id))) {
+  for (const id of new Set(needs.filter(n => ['unlinked', 'to_order'].includes(n.state) && !(asked?.data || []).some((x: any) => x.id === n.id)).map(n => n.work_order_id))) {
     const first = needs.find(n => n.work_order_id === id)!;
     tasks.push({ key: `${id}:order_parts`, vehicleId: '', plate: first.plate, step: 'order_parts', mine: true, ring: true, target: { kind: 'stock', id, focus: 'need' } });
   }
@@ -74,6 +75,8 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       continue;
     }
     if (o.status === 'draft') { if (admin) add('assign', true, '', o.appointment_at, true, 'assign'); continue; }
+    if (o.status !== 'open' && requests.has(o.id)) add('confirm_parts', true, 'requests', undefined, true, 'stock');
+    if (o.status !== 'open' && offers.has(o.id)) add('extra_send', true, '.quote-additions');
     const extras = ((e?.data || []) as any[]).filter(x => x.work_order_id === o.id), extra = extras[0];
     if (extra?.status === 'sent') {
       const over = new Date(extra.expires_at) < new Date();

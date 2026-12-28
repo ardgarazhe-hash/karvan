@@ -7,7 +7,7 @@ import type { Target } from '@/lib/tasks';
 
 type Entry = { quantity?: string; price?: string; date?: string };
 
-/** Parts asked for by an inspection. The admin confirms price and availability before the repair quote is sent. */
+/** Parts asked for by an inspection, or during a repair. The admin confirms price and availability; then the client gets the quote, or the extra work. */
 export default function PartRequests({ rows, parts, needs, onLink, onNew, onChanged, onOpen }: { rows: PartRequest[]; parts: Part[]; needs: JobPart[];
   onLink: (id: string, partId: string) => Promise<boolean>; onNew: (request: { id: string; description: string }) => void; onChanged: () => Promise<unknown>; onOpen: (target: Target) => void }) {
   const [lang] = useLang();
@@ -19,7 +19,9 @@ export default function PartRequests({ rows, parts, needs, onLink, onNew, onChan
 
   const values = (r: PartRequest) => {
     const part = parts.find(p => p.id === r.part_id), need = needs.find(n => n.id === r.id), price = Number(r.work_order_items?.unit_price) || Number(part?.sale_price) || 0;
-    return { part, state: need?.state || 'unlinked', quantity: typed[r.id]?.quantity ?? String(Number(r.quantity)), price: typed[r.id]?.price ?? (price ? String(price) : ''), date: typed[r.id]?.date ?? (need?.state === 'incoming' && need.expected_at || '') };
+    const quantity = typed[r.id]?.quantity ?? String(Number(r.quantity)), free = part ? part.quantity - part.reserved : 0;
+    const state: JobPart['state'] = !part ? 'unlinked' : Number(quantity) <= free ? 'in_stock' : Number(quantity) <= free + part.incoming ? 'incoming' : 'to_order';
+    return { part, state, quantity, price: typed[r.id]?.price ?? (price ? String(price) : ''), date: typed[r.id]?.date ?? (state === 'incoming' && need?.expected_at || '') };
   };
   const set = (id: string, patch: Entry) => setTyped(t => ({ ...t, [id]: { ...t[id], ...patch } }));
   const finish = async (order: string, error: { message: string } | null) => { setMsg(error && { order, text: error.message }); if (!error) await onChanged(); setBusy(false); };
@@ -28,22 +30,25 @@ export default function PartRequests({ rows, parts, needs, onLink, onNew, onChan
     const { error } = await supabase!.rpc('confirm_parts', { p_order: order, p_lines: own.map(r => { const v = values(r); return { id: r.id, quantity: Number(v.quantity) || 0, price: Number(v.price), available_on: v.state === 'in_stock' ? null : v.date || null }; }) });
     await finish(order, error);
   };
-  // The line leaves the quote too.
+  // A part of the first quote leaves the quote too.
   const drop = async (r: PartRequest) => {
-    if (!window.confirm(sq ? `Pjesa "${r.description}" nuk duhet? Hiqet edhe nga oferta.` : `Is "${r.description_en || r.description}" not needed? It is removed from the quote too.`)) return;
+    if (!window.confirm(sq ? `Pjesa "${r.description}" nuk duhet? Hiqet nga puna.` : `Is "${r.description_en || r.description}" not needed? It is removed from the job.`)) return;
     setBusy(true);
-    const { data, error } = await supabase!.from('work_order_items').delete().eq('id', r.source_item_id).select('id');
+    const { data, error } = r.source_item_id ? await supabase!.from('work_order_items').delete().eq('id', r.source_item_id).select('id') : await supabase!.from('job_parts').delete().eq('id', r.id).select('id');
     await finish(r.work_order_id, error || (data?.length ? null : { message: 'This request has changed. Refresh the list.' }));
   };
 
   if (!rows.length) return <p className="panel empty">{sq ? 'Nuk ka kërkesa për pjesë.' : 'There are no part requests.'}</p>;
   return <>{[...new Set(rows.map(r => r.work_order_id))].map(order => {
     const own = rows.filter(r => r.work_order_id === order), job = own[0].work_orders, ready = own.filter(r => values(r).price.trim() !== '');
-    const found = [...new Set((job.evaluation || []).map(f => say(f.source, lang)))];
+    const during = job.status !== 'open', asks = during && !!job.client_confirmed_at && (!!job.source_inspection_id || !!job.parent_order_id || job.planned_service);
+    const found = during ? [] : [...new Set((job.evaluation || []).map(f => say(f.source, lang)))];
     return <section className="panel stock-panel part-request" id={`request-${order}`} key={order}>
-      <div className="category-head"><h2><button type="button" className="text-btn" onClick={() => onOpen({ kind: 'order', id: order, focus: '.quote-editor' })}>{job.vehicles?.registration || '—'}</button> <small>{job.vehicles?.make} {job.vehicles?.model}</small></h2>
+      <div className="category-head"><h2><button type="button" className="text-btn" onClick={() => onOpen({ kind: 'order', id: order, focus: during ? '.job-parts' : '.quote-editor' })}>{job.vehicles?.registration || '—'}</button> <small>{job.vehicles?.make} {job.vehicles?.model}</small></h2>
         <span className="status attention">{sq ? 'Për t’u konfirmuar' : 'To confirm'} · {own.length}</span></div>
-      <p className="muted">{[own[0].technician && `${sq ? 'Tekniku' : 'Technician'}: ${own[0].technician}`, dateText(new Date(job.created_at), lang, 'dateTime'), found.length > 0 && `${sq ? 'Gjetjet' : 'Findings'}: ${found.join(', ')}`].filter(Boolean).join(' · ')}</p>
+      <p className="muted">{[own[0].technician && `${sq ? 'Tekniku' : 'Technician'}: ${own[0].technician}`, dateText(new Date(during ? own[0].created_at : job.created_at), lang, 'dateTime'), found.length > 0 && `${sq ? 'Gjetjet' : 'Findings'}: ${found.join(', ')}`].filter(Boolean).join(' · ')}</p>
+      {during && <p>{asks ? (sq ? 'Kërkuar gjatë riparimit. Pasi ta konfirmoni, dërgojani klientit si punë shtesë. Me çmimin 0, pjesa shtohet pa pyetur klientin.' : 'Requested during the repair. Once confirmed, send it to the client as extra work. With price 0, the part is added without asking the client.')
+        : (sq ? 'Kërkuar gjatë riparimit. Kjo punë nuk ka ofertë, prandaj pjesa shtohet sapo ta konfirmoni.' : 'Requested during the repair. This job has no quote, so the part is added as soon as you confirm it.')}</p>}
       {own.map(r => { const v = values(r), tag = partState(v.state, sq); return <div className="request-row" key={r.id}>
         <div className="request-part"><b>{sq ? r.description : r.description_en || r.description}</b>
           <span className={`status ${tag.tone}`}>{tag.label}</span>
