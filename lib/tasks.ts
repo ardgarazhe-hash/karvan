@@ -20,7 +20,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const sb = supabase!;
   if (Date.now() - lastRun > 36e5) { lastRun = Date.now(); await sb.rpc('run_service_plans'); }
   const [w, i, q, v, e, z] = await Promise.all([
-    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,second_visit_at,extended_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
+    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,parts_missing,second_visit_at,extended_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
       .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
     sb.from('inspections').select('id,vehicle_id,performed_by,visit_waiting,visit_at,vehicles(registration)').neq('status', 'closed'),
     admin ? allRows(() => sb.from('quotes').select('id,work_order_id,status,total,expires_at', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')) : null,
@@ -101,6 +101,10 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       } else if (at > today) continue;
     }
 
+    if (o.parts_missing && !o.parts_waiting_since) { // opens by itself when the parts are in storage; ordering them is a step of its own
+      add('parts', false, admin ? '.job-parts' : '.technician-detail');
+      continue;
+    }
     if (o.parts_waiting_since) {
       const own = needs.filter(n => n.work_order_id === o.id);
       const here = own.length > 0 && own.every(n => n.state === 'in_stock');

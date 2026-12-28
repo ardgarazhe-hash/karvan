@@ -24,7 +24,7 @@ export default function Technicians({ onOpen }: { onOpen: (target: Target) => vo
     const from = new Date(Date.now() - days * day).toISOString();
     const [p, w, i] = await Promise.all([
       supabase.from('profiles').select('id,full_name,active').eq('role', 'technician').order('full_name'),
-      supabase.from('work_orders').select('id,title,status,assigned_to,checklist,appointment_at,opened_at,client_confirmed_at,technician_submitted_at,completed_at,parts_waiting_since,second_visit_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model)')
+      supabase.from('work_orders').select('id,title,status,assigned_to,checklist,appointment_at,opened_at,client_confirmed_at,technician_submitted_at,completed_at,parts_waiting_since,parts_missing,second_visit_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model)')
         .not('assigned_to', 'is', null).or(`status.in.(approved,in_progress,waiting_parts),and(status.eq.completed,completed_at.gte.${from})`).order('created_at', { ascending: false }),
       supabase.from('inspections').select('id,status,performed_by,started_at,closed_at,vehicles(registration,make,model),inspection_results(result)')
         .not('performed_by', 'is', null).or(`status.neq.closed,closed_at.gte.${from}`).order('started_at', { ascending: false })
@@ -59,7 +59,7 @@ export default function Technicians({ onOpen }: { onOpen: (target: Target) => vo
             done: points.filter((r: any) => r.result !== 'pending').length, total: points.length, when: i.started_at, late: false, target: { kind: 'inspection', id: i.id } };
         }),
         ...orders.filter(o => ['approved', 'in_progress', 'waiting_parts'].includes(o.status)).map((o): Job => {
-          const list = o.checklist || [], paused = !!o.parts_waiting_since || o.status === 'waiting_parts', sent = !!o.technician_submitted_at, when = o.second_visit_at || o.appointment_at;
+          const list = o.checklist || [], paused = !!o.parts_waiting_since || !!o.parts_missing || o.status === 'waiting_parts', sent = !!o.technician_submitted_at, when = o.second_visit_at || o.appointment_at;
           return { key: o.id, ...car(o.vehicles), title: say(o.title, lang), status: sent ? (sq ? 'Kontrolli përfundimtar' : 'Final check') : statusText(paused ? 'waiting_parts' : o.status, lang),
             tone: sent ? 'ready' : paused ? 'maintenance' : 'waiting', done: list.filter((c: any) => c.done).length, total: list.length, when,
             late: !sent && !paused && !!when && new Date(when) < midnight, target: { kind: 'order', id: o.id, focus: sent ? '.closing-panel' : paused ? '.parts-panel' : undefined } };

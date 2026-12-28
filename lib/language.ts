@@ -207,6 +207,7 @@ const messages: Pair[] = [
   ['Pjesa nuk u gjet.', 'Part not found.'],
   ['Konfirmoni më parë pjesët e kërkuara, te Pjesët → Kërkesat.', 'Confirm the requested parts first.'],
   ['Tekniku ka kërkuar një pjesë për të cilën nuk është vendosur ende. Konfirmojeni ose hiqeni më parë.', 'The technician asked for a part that is not decided yet. Confirm it or remove it first.'],
+  ['Kjo punë nuk mund të fillojë ende: pjesët e saj nuk janë në magazinë.', 'This job cannot start yet: its parts are not in storage.'],
   ['Shkruani çmimin e pjesës.', 'Enter the price of the part.'],
   ['Kjo kërkesë ka ndryshuar. Rifreskoni listën.', 'This request has changed. Refresh the list.'],
   ['Ky numër i përket një pjese tjetër.', 'This number already belongs to another part.'],

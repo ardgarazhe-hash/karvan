@@ -23,7 +23,7 @@ type Check = { id: string; started_at: string; visit_waiting: boolean; visit_at:
 type Group = 'todo' | 'waiting' | 'review' | 'done';
 type Props = { lang: Lang; name: string; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen: (target: Target) => void };
 
-const isPaused = (o: Order) => !!o.parts_waiting_since || o.status === 'waiting_parts';
+const isPaused = (o: Order) => !!o.parts_waiting_since || !!o.parts_missing || o.status === 'waiting_parts';
 const planned = (o: Order) => o.second_visit_at || o.appointment_at;
 const groupOf = (o: Order): Group | null => o.status === 'completed' ? 'done' : !['approved', 'in_progress', 'waiting_parts'].includes(o.status) ? null
   : o.technician_submitted_at ? 'review' : isPaused(o) || (o.second_visit_at && new Date(o.second_visit_at) > new Date()) ? 'waiting' : 'todo';
@@ -47,7 +47,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
     if (!supabase) { setError('Lidhja me databazën nuk është konfiguruar.'); return []; }
     const [w, i] = await Promise.all([
       supabase.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,priority,appointment_at,completed_at,procedure_instructions,checklist,technician_notes,technician_submitted_at,odometer_out,vehicle_id,source_inspection_id,parent_order_id,evaluation,remaining_codes,parts_waiting_since,parts_note,second_visit_at,planned_service,appointment_state,vehicles!work_orders_vehicle_id_fkey(registration,make,model,model_year,engine,vin,current_odometer)')
+        .select('id,order_number,title,complaint,resolution,status,priority,appointment_at,completed_at,procedure_instructions,checklist,technician_notes,technician_submitted_at,odometer_out,vehicle_id,source_inspection_id,parent_order_id,evaluation,remaining_codes,parts_waiting_since,parts_missing,parts_note,second_visit_at,planned_service,appointment_state,vehicles!work_orders_vehicle_id_fkey(registration,make,model,model_year,engine,vin,current_odometer)')
         .order('appointment_at', { ascending: true, nullsFirst: false }),
       supabase.from('inspections').select('id,started_at,visit_waiting,visit_at,visit_place,vehicles(registration,make,model),inspection_results(result)').neq('status', 'closed').order('started_at')
     ]);
@@ -198,7 +198,8 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
       <span className={`status ${state(selected)[0]}`}>{state(selected)[1]}</span>
     </div>
     {messages}
-    {selected.status === 'approved' && !sent && <div className="start-job"><span>{sq ? 'Lexoni udhëzimet, pastaj filloni punën.' : 'Read the instructions, then start the job.'}</span>
+    {selected.parts_missing && !sent && <div className="start-job"><span>{sq ? 'Pjesët nuk janë ende në magazinë. Puna hapet vetë sapo të mbërrijnë.' : 'The parts are not in storage yet. The job opens by itself as soon as they arrive.'}</span></div>}
+    {selected.status === 'approved' && !selected.parts_missing && !sent && <div className="start-job"><span>{sq ? 'Lexoni udhëzimet, pastaj filloni punën.' : 'Read the instructions, then start the job.'}</span>
       <button type="button" className="primary-btn" disabled={saving} onClick={() => void update({}).then(ok => { if (ok) setNotice(sq ? 'Puna filloi.' : 'Job started.'); })}><Play size={18} />{sq ? 'Fillo punën' : 'Start job'}</button></div>}
     <div className="inspection-layout">
       <div className="inspection-side">
@@ -216,14 +217,14 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
           {instructions && <p style={{ whiteSpace: 'pre-line' }}>{say(instructions, lang)}</p>}
           <Evaluation findings={selected.evaluation} /></section>}
         <section className="panel"><div className="category-head"><h2>{sq ? 'Lista e kontrollit' : 'Work checklist'} <span className={`count ${items.length && done === items.length ? 'full' : ''}`}>{done}/{items.length}</span></h2></div>
-          <JobChecklist items={items} onChange={sent ? undefined : answer} /></section>
+          <JobChecklist items={items} onChange={sent || selected.parts_missing ? undefined : answer} /></section>
         <JobParts key={`parts-${selected.id}`} orderId={selected.id} admin={false} editable={!sent} />
         <PartsPause key={`${selected.id}-${selected.parts_waiting_since}-${selected.second_visit_at}`} order={selected} admin={false} onChanged={() => void pauseChanged()} />
-        <JobFiles key={selected.id} order={selected} editable={!sent} onCount={setFiles}
+        <JobFiles key={selected.id} order={selected} editable={!sent && !selected.parts_missing} onCount={setFiles}
           onReport={r => setFields(f => ({ ...f, remaining: r.codes.join(', '), odometer: r.km ? String(r.km) : f.odometer }))} />
         {sent ? <section className="panel"><h2>{sq ? 'Puna e kryer' : 'Work performed'}</h2><p style={{ whiteSpace: 'pre-line' }}>{selected.resolution || '—'}</p>{selected.technician_notes && <p>{selected.technician_notes}</p>}
           <p className="muted">{selected.status === 'completed' ? (sq ? 'Kjo punë është mbyllur.' : 'This job is closed.') : (sq ? 'Kjo punë është dërguar për shqyrtim dhe nuk mund të ndryshohet.' : 'This work has been submitted for review and can no longer be edited.')}</p></section>
-          : <><section className="panel"><h2>{sq ? 'Rezultati' : 'Result'}</h2><div className="technician-fields">
+          : !selected.parts_missing && <><section className="panel"><h2>{sq ? 'Rezultati' : 'Result'}</h2><div className="technician-fields">
             <label className="wide">{sq ? 'Zgjidhja / puna e kryer' : 'Resolution / work performed'}<textarea rows={4} value={fields.resolution} onChange={e => setFields({ ...fields, resolution: e.target.value })} /></label>
             <label className="wide">{sq ? 'Shënime për administratorin' : 'Notes for manager'}<textarea rows={2} value={fields.notes} onChange={e => setFields({ ...fields, notes: e.target.value })} /></label>
             <label>{sq ? 'Kilometrazhi në dalje' : 'Odometer out'}<input type="number" min="0" inputMode="numeric" value={fields.odometer} onChange={e => setFields({ ...fields, odometer: e.target.value })} /></label>

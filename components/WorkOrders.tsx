@@ -109,14 +109,14 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   const road = (o: Order) => o.status === 'completed' ? (o.handed_over_at || !o.ready_at ? '' : 'ready') : o.status === 'cancelled' ? ''
     : o.technician_submitted_at ? 'final_check'
     : o.status === 'open' && ['client', 'declined'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
-    : o.parts_waiting_since || o.status === 'waiting_parts' ? 'parts' : accepted(o) ? 'repair' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
+    : o.parts_waiting_since || o.parts_missing || o.status === 'waiting_parts' ? 'parts' : accepted(o) ? 'repair' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
     : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : 'repair';
   const group = (o: Order): Group => {
     const r = road(o);
     if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return 'you';
     if (['completed', 'cancelled'].includes(o.status)) return 'done';
     if (accepted(o) || (o.planned_service && o.status === 'approved' && o.appointment_state === 'change')) return 'you';
-    if (o.status === 'draft' || ['quote', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at)) return 'you';
+    if (o.status === 'draft' || ['quote', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at && !(o.parts_missing && !o.parts_waiting_since))) return 'you';
     return ['client', 'parts', 'visit'].includes(r) ? 'waiting' : 'technician';
   };
   // Orders from an inspection, their follow-ups and planned services need a quote and the client's answer.
@@ -165,7 +165,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
 
     const [workResult, techResult] = await Promise.all([
       allRows(() => supabase!.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_note,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,appointment_note,client_confirmed_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)', counted)
+        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_missing,parts_note,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,appointment_note,client_confirmed_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)', counted)
         .order('created_at', { ascending: false }).order('id')),
       supabase.from('profiles')
         .select('id,full_name')
@@ -369,7 +369,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   };
 
   const statusLabel = (order: Order) => {
-    if (order.parts_waiting_since && order.status !== 'waiting_parts') return sq ? 'Në pritje të pjesëve' : 'Waiting for parts';
+    if ((order.parts_waiting_since || order.parts_missing) && order.status !== 'waiting_parts') return sq ? 'Në pritje të pjesëve' : 'Waiting for parts';
     if (road(order) === 'visit') return sq ? 'Vizita e dytë' : 'Second visit';
     if (order.ready_at && !order.handed_over_at && order.vehicles?.stage === 'ready') return sq ? 'Gati për dorëzim' : 'Ready for pickup';
     if (order.technician_submitted_at && order.status === 'in_progress') return sq ? 'Kontrolli përfundimtar' : 'Final check';
@@ -417,7 +417,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
         <h2>{order.vehicles?.registration || '—'}</h2><p>{order.vehicles?.make} {order.vehicles?.model}</p>
         <p><b>{say(order.title, lang)}</b></p>
         <small>{order.technician_name || (sq ? 'Pa teknik' : 'No technician')}{date && ` · ${dateText(new Date(date), lang, 'dateTime')}`}</small>
-        {stage === 'parts' && <small className="late">{order.parts_note}{!order.second_visit_at && `${order.parts_note ? ' · ' : ''}${sq ? 'Pa datë vizite' : 'No visit date'}`}</small>}
+        {stage === 'parts' && <small className="late">{order.parts_note}{order.parts_missing ? `${order.parts_note ? ' · ' : ''}${sq ? 'Pjesët nuk janë në magazinë' : 'The parts are not in storage'}` : !order.second_visit_at && `${order.parts_note ? ' · ' : ''}${sq ? 'Pa datë vizite' : 'No visit date'}`}</small>}
         {group(order) === 'technician' && <span className="job-progress"><progress max={items.length || 1} value={items.filter(i => i.done).length} aria-label={sq ? 'Ecuria' : 'Progress'} /><small>{items.filter(i => i.done).length}/{items.length} {sq ? 'pika' : 'points'}</small></span>}
         <button type="button" className={`${tab === 'you' && !query ? 'primary-btn' : 'secondary-btn'} open-order`} onClick={() => void openOrder(order)}>{group(order) === 'you' ? (sq ? 'Hap hapin e radhës' : 'Open the next step') : (sq ? 'Shiko' : 'View')}</button>
       </article>; })}</div>
@@ -611,6 +611,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
               </>}
               {selected.source_inspection_id && <details className="order-section"><summary>{sq ? 'Raporti i plotë (defekte, DTC, pjesë)' : 'Full report (defects, DTC, parts)'}</summary><p style={{ whiteSpace: 'pre-line' }}>{say(selected.complaint, lang)}</p></details>}
               {!!watched.length && <div className="order-section"><strong>{sq ? 'Për t’u ndjekur' : 'To monitor'}</strong><ul className="tick-list">{watched.map(w => <li key={w.id}><b>•</b><span>{say(w.label, lang)}{(w.measurement || w.comment) && <small className="tick-note">{[w.measurement, w.comment].filter(Boolean).join(' · ')}</small>}</span></li>)}</ul></div>}
+              {selected.parts_missing && <div className="parts-first"><span>{sq ? 'Puna nuk mund të fillojë: pjesët nuk janë në magazinë. Hapet vetë sapo të mbërrijnë.' : 'The job cannot start: its parts are not in storage. It opens by itself as soon as they arrive.'}</span><button type="button" className="secondary-btn" onClick={() => onOpen({ kind: 'stock', id: selected.id, focus: 'need' })}>{sq ? 'Shiko pjesët' : 'See the parts'}</button></div>}
               <JobParts key={`parts-${selected.id}-${selected.status}`} orderId={selected.id} admin editable={!['completed', 'cancelled'].includes(selected.status)} />
               <details className="order-section" open={((selected.checklist || []) as CheckItem[]).some(i => i.state === 'problem' || i.note)}><summary>{sq ? 'Udhëzimet dhe lista e kontrolleve' : 'Instructions and checklist'}</summary>
                 <p>{say(selected.procedure_instructions, lang) || '—'}</p>

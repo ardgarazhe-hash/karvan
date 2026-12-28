@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { dateText, sayError, useLang } from '@/lib/language';
 
-export type Pause = { parts_waiting_since: string | null; parts_note: string | null; second_visit_at: string | null };
+export type Pause = { parts_waiting_since: string | null; parts_note: string | null; second_visit_at: string | null; parts_missing?: boolean };
 type Props = { order: Pause & { id: string; status: string; technician_submitted_at: string | null }; admin: boolean; onChanged: () => void };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -34,6 +34,7 @@ export default function PartsPause({ order, admin, onChanged }: Props) {
   if (!['open', 'approved', 'in_progress', 'waiting_parts'].includes(order.status) || order.technician_submitted_at || (order.status === 'open' && !admin)) return null;
 
   const paused = !!order.parts_waiting_since;
+  if (order.parts_missing && (!paused || !admin)) return null; // storage opens this job, not a person
   const returning = !paused && !!order.second_visit_at && new Date(order.second_visit_at) > new Date();
   const run = async (name: string, args: object = {}) => {
     setBusy(true); setMsg('');
@@ -50,13 +51,13 @@ export default function PartsPause({ order, admin, onChanged }: Props) {
         : admin ? (sq ? 'Caktoni datën e vizitës së dytë.' : 'Set the date of the second visit.') : (sq ? 'Administratori do të caktojë datën e vizitës së dytë.' : 'The admin will set the date of the second visit.')}</>
         : (sq ? 'Ndërpriteni punën derisa të vijnë dhe caktoni vizitën e dytë.' : 'Pause the job until they arrive and set a second visit.')}</p></div>
       {!form && <div className="parts-actions">
-        {paused && <button type="button" className="primary-btn" disabled={busy} onClick={() => void run('parts_arrived')}>{sq ? 'Pjesët mbërritën' : 'Parts have arrived'}</button>}
+        {paused && !order.parts_missing && <button type="button" className="primary-btn" disabled={busy} onClick={() => void run('parts_arrived')}>{sq ? 'Pjesët mbërritën' : 'Parts have arrived'}</button>}
         {(paused || returning) && order.second_visit_at && <button type="button" className={paused ? 'secondary-btn' : 'primary-btn'} disabled={busy} onClick={() => void run('vehicle_returned')}>{sq ? 'Automjeti është këtu, vazhdo' : 'Vehicle is here, continue'}</button>}
         <button type="button" className="secondary-btn" disabled={busy} onClick={() => setEditing(true)}>{paused || returning ? (sq ? 'Ndrysho datën' : 'Change date') : (sq ? 'Në pritje të pjesëve' : 'Waiting for parts')}</button></div>}
     </div>
     {form && <><PauseFields note={note} visit={visit} admin={admin} onNote={setNote} onVisit={setVisit} />
       <div className="parts-actions"><button type="button" className="primary-btn" disabled={busy || (paused && !visit && !order.second_visit_at)} onClick={() => void save()}>{paused ? (sq ? 'Ruaj datën' : 'Save date') : visit ? (sq ? 'Ndërprit dhe cakto vizitën' : 'Pause and book the visit') : (sq ? 'Ndërprit pa datë' : 'Pause without a date')}</button>
-        {paused && <button type="button" className="secondary-btn" disabled={busy} onClick={() => void run('parts_arrived')}>{sq ? 'Pjesët mbërritën' : 'Parts have arrived'}</button>}
+        {paused && !order.parts_missing && <button type="button" className="secondary-btn" disabled={busy} onClick={() => void run('parts_arrived')}>{sq ? 'Pjesët mbërritën' : 'Parts have arrived'}</button>}
         {editing && <button type="button" className="secondary-btn" disabled={busy} onClick={() => setEditing(false)}>{sq ? 'Anulo' : 'Cancel'}</button>}</div></>}
     {msg && <p role="alert" className="form-error">{sayError(msg, lang)}</p>}
   </section>;
