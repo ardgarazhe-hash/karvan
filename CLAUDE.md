@@ -178,6 +178,7 @@ A client gets one quote for each visit, never separate quotes for the same work.
 - The client answers each phase separately. Every link of the visit opens the whole quote (`get_quote`). An answer names the version the client saw, so nobody accepts a price they have not seen.
 - The admin decides each time whether a diagnosis fee is charged (`waive_diagnosis_fee`), also after the client accepted.
 - Technicians see the time and place of the visit, never the fees.
+- The service calendar shows each sent or accepted visit once, with all its vehicles. Declined and withdrawn visits are left out.
 
 ### Maintenance plans
 

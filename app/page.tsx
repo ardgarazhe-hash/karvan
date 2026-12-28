@@ -202,7 +202,7 @@ export default function Home(){
       <Stat icon={<AlertTriangle/>} label={t.attention} value={String(att).padStart(2,'0')} delta={lang==='sq'?'Kontrollo':'Review'} danger onClick={()=>setSection('diagnostics')}/>
      </div>
 
-     <ServiceCalendar vehicles={vehicles} lang={lang} {...jobProps} onOpenOrder={id=>openTarget({kind:'order',id,focus:'.parts-panel'})} onOpenPlan={id=>openTarget({kind:'plans',id})}/>
+     <ServiceCalendar vehicles={vehicles} lang={lang} {...jobProps} onOpenOrder={id=>openTarget({kind:'order',id,focus:'.parts-panel'})} onOpenPlan={id=>openTarget({kind:'plans',id})} onOpenVisit={id=>openTarget({kind:'quotes',id})}/>
 
      <div className="dashboard-grid dashboard-support-grid">
       <div className="panel fleet-panel">
@@ -565,7 +565,7 @@ type CalendarService = {
  plate:string;
  vehicleLabel:string;
  title:string;
- source:"plan"|"history"|"appointment";
+ source:"plan"|"history"|"appointment"|"visit";
  dueKm:number|null;
  visitState?:string;
  status?:string;
@@ -577,6 +577,10 @@ type CalendarService = {
  orderId?:string;
  vehicleId?:string;
  second?:boolean;
+ visitId?:string;
+ place?:string;
+ answer?:"waiting"|"expired"|"accepted";
+ done?:boolean; // every vehicle of the visit is inspected
 };
 
 type AppointmentDraft = {
@@ -588,7 +592,7 @@ type AppointmentDraft = {
  complaint:string;
 };
 
-function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrder,onOpenPlan}:{vehicles:Vehicle[],lang:Lang,target:Target|null,onTargetDone:()=>void,onChanged:()=>void,onOpenOrder:(id:string)=>void,onOpenPlan:(vehicleId:string)=>void}) {
+function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrder,onOpenPlan,onOpenVisit}:{vehicles:Vehicle[],lang:Lang,target:Target|null,onTargetDone:()=>void,onChanged:()=>void,onOpenOrder:(id:string)=>void,onOpenPlan:(vehicleId:string)=>void,onOpenVisit:(id:string)=>void}) {
  const sq=lang==="sq";
  const [month,setMonth]=useState(()=>new Date());
  const [selectedDay,setSelectedDay]=useState(()=>{
@@ -638,7 +642,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
    setLoading(true);
    setError("");
 
-   const [p,h,w,made]=await Promise.all([
+   const [p,h,w,made,visits,staff]=await Promise.all([
     allRows(()=>supabase!.from("maintenance_plans")
      .select("id,vehicle_id,name,name_en,last_done_at,next_due_km,next_due_at,expected_at,active",counted)
      .eq("active",true).order("id")),
@@ -651,13 +655,19 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
      .neq("status","cancelled")
      .order("appointment_at",{ascending:true}).order("id")),
     // services that already have a work order are shown as that appointment
-    allRows(()=>supabase!.from("work_order_plans").select("plan_id,work_orders!inner(status)",counted).not("work_orders.status","in","(completed,cancelled)").order("work_order_id").order("plan_id"))
+    allRows(()=>supabase!.from("work_order_plans").select("plan_id,work_orders!inner(status)",counted).not("work_orders.status","in","(completed,cancelled)").order("work_order_id").order("plan_id")),
+    // a declined or withdrawn visit does not take place
+    allRows(()=>supabase!.from("visit_quotes")
+     .select("id,status,visit_at,place,expires_at,technician_id,customers(name),visit_quote_vehicles(vehicle_id),inspections(status,performed_by)",counted)
+     .in("status",["sent","accepted"]).not("visit_at","is",null).order("visit_at").order("id")),
+    supabase.from("profiles").select("id,full_name").eq("role","technician")
    ]);
 
    if(!alive)return;
 
-   if(p.error||h.error||w.error||made.error){
-    setError(p.error?.message||h.error?.message||w.error?.message||made.error?.message||"Calendar data could not be loaded.");
+   const failed=p.error||h.error||w.error||made.error||visits.error||staff.error;
+   if(failed){
+    setError(failed.message||"Calendar data could not be loaded.");
     setLoading(false);
     return;
    }
@@ -736,10 +746,32 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
      }];
     });
    });
+   // One entry for a visit, with all its vehicles.
+   const technicianNames=new Map((staff.data||[]).map(x=>[x.id,x.full_name]));
+   const visitEntries:CalendarService[]=(visits.data||[]).map((visit:any)=>{
+    const when=new Date(visit.visit_at);
+    const cars=visit.visit_quote_vehicles.flatMap((x:any)=>vehicles.find(v=>String(v.id)===String(x.vehicle_id))||[]);
+    const appointed=[...new Set(visit.inspections.map((x:any)=>x.performed_by).filter(Boolean))];
+    return {
+     id:"visit-"+visit.id,
+     visitId:visit.id,
+     date:dateKey(when),
+     plate:visit.customers?.name||"—",
+     vehicleLabel:cars.map((v:Vehicle)=>v.plate).join(" · "),
+     title:sq?"Vizita dhe diagnostikimi":"Visit and diagnosis",
+     source:"visit" as const,
+     dueKm:null,
+     appointmentTime:dateText(when,lang,"time"),
+     place:visit.place||"",
+     technicianName:(appointed.length?appointed:[visit.technician_id]).map((id:any)=>technicianNames.get(id)).filter(Boolean).join(", "),
+     answer:visit.status==="accepted"?"accepted":new Date(visit.expires_at)<new Date()?"expired":"waiting",
+     done:visit.inspections.length>0&&visit.inspections.every((x:any)=>x.status==="closed")
+    };
+   });
    setUndated((w.data||[]).filter((o:any)=>o.parts_waiting_since&&!o.second_visit_at&&o.status!=="completed").map((o:any)=>({
     id:o.id,plate:vehicles.find(x=>String(x.id)===String(o.vehicle_id))?.plate||"—",note:o.parts_note||""})));
 
-   setEntries([...planEntries,...historyEntries,...appointmentEntries]);
+   setEntries([...planEntries,...historyEntries,...[...visitEntries,...appointmentEntries].sort((a,b)=>(a.appointmentTime||"").localeCompare(b.appointmentTime||""))]);
    setMileageOnlyCount(planRows.filter((x:any)=>!x.expected_at&&x.next_due_km!=null).length);
    setLoading(false);
   }
@@ -1014,7 +1046,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
         const inMonth=day.getMonth()===monthIndex;
         const dayEntries=entries.filter(x=>x.date===key);
         const overdue=dayEntries.some(x=>x.date<todayKey&&(
-         x.source!=="appointment"||["draft","approved","in_progress"].includes(x.status||"")
+         x.source==="visit"?!x.done:x.source!=="appointment"||["draft","approved","in_progress"].includes(x.status||"")
         ));
 
         return <button
@@ -1068,6 +1100,14 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
          {sq?"Cakto teknikun dhe konfirmo":"Assign technician & confirm"}
         </button>}
         {entry.status!=="draft"&&entry.orderId&&<button className="secondary-btn" onClick={()=>onOpenOrder(entry.orderId!)}>{sq?"Hap urdhrin":"Open order"}</button>}
+       </>:entry.source==="visit"?<>
+        <small>{[entry.appointmentTime,entry.place].filter(Boolean).join(" · ")}</small>
+        {entry.technicianName&&<small>{sq?"Tekniku":"Technician"}: {entry.technicianName}</small>}
+        <small style={{color:entry.done||entry.answer==="accepted"?"#79ad91":"#e9a23b"}}>
+         {entry.done?(sq?"Inspektimet u kryen":"Inspections done"):entry.answer==="accepted"?(sq?"Klienti e pranoi":"Accepted by the client"):entry.answer==="expired"?(sq?"Oferta skadoi pa përgjigje":"The quote expired without an answer"):(sq?"Në pritje të klientit":"Waiting for client")}
+        </small>
+        {!entry.done&&entry.date<todayKey&&<small style={{color:"#ed8378"}}>{sq?"AFAT I KALUAR":"OVERDUE"}</small>}
+        <button className="secondary-btn" onClick={()=>onOpenVisit(entry.visitId!)}>{sq?"Hap ofertën":"Open quote"}</button>
        </>:<>
         {entry.dueKm!=null&&<small>{Number(entry.dueKm).toLocaleString(numberLocale(lang))} km</small>}
         <small>{entry.source==="plan"?(sq?"Plan parandalues":"Preventive plan"):(sq?"Afat nga historiku":"Due date from history")}</small>
