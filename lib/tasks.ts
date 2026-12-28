@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { supabase } from './supabase';
 import { allRows, counted } from './rows';
 import type { Alert } from './db';
@@ -176,10 +176,13 @@ export function useTasks(role: string | null, section: string, services: Alert[]
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [checkedAt, setCheckedAt] = useState(0); // the last time the database answered
   const active = !!role && role !== 'viewer';
+  const asked = useRef(0), shown = useRef(0);
   const refresh = useCallback(async () => {
     if (!active || !supabase) return;
+    const turn = ++asked.current;
     const next = await loadTasks(role !== 'technician').catch(() => null);
-    if (next) { setTasks(next); setCheckedAt(Date.now()); }
+    // Two checks can overlap: an older answer that arrives last never replaces a newer one.
+    if (next && turn > shown.current) { shown.current = turn; setTasks(next); setCheckedAt(Date.now()); }
   }, [active, role]);
   useEffect(() => { void refresh(); }, [refresh, section]);
   useEffect(() => {

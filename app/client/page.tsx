@@ -4,6 +4,7 @@ import { LogOut } from 'lucide-react';
 import LanguageSelect from '@/components/LanguageSelect';
 import ThemeButton from '@/components/ThemeButton';
 import Logo from '@/components/Logo';
+import Besa from '@/components/Besa';
 import ServiceTimeline, { type PlannedVisit } from '@/components/ServiceTimeline';
 import { supabase } from '@/lib/supabase';
 import { localDay } from '@/lib/stock';
@@ -59,6 +60,7 @@ export default function ClientSpace() {
   return <main className="client-space"><div className="client-space-in">
     <header className="client-quote-head"><span className="login-brand"><Logo size={36} /><b className="wordmark">{space?.company || 'KARVAN'}</b></span>
       <span className="client-space-tools"><LanguageSelect /><ThemeButton /><button type="button" className="secondary-btn" onClick={() => void leave()}><LogOut size={16} />{sq ? 'Dil' : 'Sign out'}</button></span></header>
+    {space && <Besa firstVisit />}
     {error && <p role="alert" className="form-error">{sayError(error, lang)}</p>}
     {!spaces && !error && none(sq ? 'Duke ngarkuar…' : 'Loading…')}
     {spaces && !space && none(sq ? 'Kjo llogari nuk ka qasje. Na kontaktoni.' : 'This account has no access. Contact us.')}

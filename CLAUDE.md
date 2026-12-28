@@ -140,6 +140,7 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/Ticker.tsx`, `lib/updates.ts` | The ribbon under the track: main numbers and the events of the last 7 days |
 | `components/Screensaver.tsx` | Shows the track after a time without activity (admins only, time in Settings), or full screen for a screen on the wall |
 | `components/ThemeButton.tsx`, `lib/theme.ts`, `lib/theme-script.ts` | Day and night colours: automatic (day from 7 to 19), or chosen |
+| `components/Besa.tsx`, `lib/besa.json` | The caravan's lantern, KARVAN's symbol for good faith, and its story: login page (on click), client space (once, on the first visit) and one line on the quote page. All its texts are in the JSON file. Always keep the KARVAN logo beside it |
 | `lib/report.ts`, `components/ErrorWatch.tsx`, `components/AppErrors.tsx` | Faults of the app itself: found on every page, listed in Settings and announced to the admin |
 | `components/ErrorPage.tsx`, `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` | Shown when a page breaks or does not exist |
 | `components/Backup.tsx`, `lib/zip.ts`, `scripts/restore.mjs` | Complete copy of the data as a ZIP file, and putting it back |

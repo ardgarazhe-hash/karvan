@@ -1,0 +1,37 @@
+{
+  "symbol": {
+    "name": { "sq": "Feneri i karvanit", "en": "The caravan's lantern" },
+    "alt": { "sq": "Fener i ndezur", "en": "A lit lantern" },
+    "viewBox": "0 0 64 64",
+    "colors": { "night": { "frame": "#c08d58", "flame": "#e2bb92" }, "day": { "frame": "#8b6b3d", "flame": "#c08d58" } },
+    "frame": {
+      "strokeWidth": 4,
+      "paths": ["M24 13a8 8 0 0 1 16 0", "M20 20L26 13H38L44 20Z", "M20 20L16 50H48L44 20", "M13 56H51"]
+    },
+    "flame": { "path": "M35 24C24 31 22 38 27 46H31C29 39 31 33 35 24ZM37 29C33 35 33 40 35 46H38C42 41 41 35 37 29Z" }
+  },
+  "values": [
+    { "id": "benevolence", "title": { "sq": "Mirësia", "en": "Benevolence" }, "text": { "sq": "E mbajmë dritën për të tjerët. Askush nuk mbetet pas.", "en": "We carry the light for others. No one is left behind." } },
+    { "id": "solution", "title": { "sq": "Zgjidhja", "en": "Solutions" }, "text": { "sq": "Drita tregon hapin tjetër.", "en": "The light shows the next step." } },
+    { "id": "good_faith", "title": { "sq": "Besa", "en": "Good faith" }, "text": { "sq": "Drita qëndron ndezur derisa të mbërrijnë të gjithë.", "en": "The light stays lit until everyone arrives." } }
+  ],
+  "story": {
+    "title": { "sq": "Feneri i karvanit", "en": "The caravan's lantern" },
+    "scenes": [
+      { "sq": "Dikur, karvani udhëtonte edhe natën. I pari mbante një fener, jo për vete, por për ata që vinin pas.", "en": "Caravans once travelled by night too. The one in front carried a lantern, not for themselves, but for those behind." },
+      { "sq": "Kur dikush ndalej, ndalej i gjithë karvani. Askush nuk mbetej në rrugë.", "en": "When one stopped, the whole caravan stopped. No one was left on the road." },
+      { "sq": "Kjo është besa jonë: ta themi të vërtetën, ta gjejmë zgjidhjen dhe ta mbajmë fjalën.", "en": "This is our besa: tell the truth, find the solution, keep our word." }
+    ],
+    "slogan": { "sq": "Lëvizja nuk ndalet.", "en": "Movement never stops." }
+  },
+  "buttons": {
+    "open": { "sq": "Besa jonë", "en": "Our promise" },
+    "next": { "sq": "Vazhdo", "en": "Next" },
+    "close": { "sq": "Mbyll", "en": "Close" }
+  },
+  "placements": [
+    { "id": "login", "path": "/login", "content": "story", "show": "on_click" },
+    { "id": "client_space", "path": "/client", "content": "story", "show": "first_visit" },
+    { "id": "quote", "path": "/quote/[token]", "content": "line", "show": "always", "line": { "sq": "Asnjë punë shtesë pa miratimin tuaj.", "en": "No extra work without your approval." } }
+  ]
+}

@@ -4,7 +4,7 @@ import fs from 'fs';
 import postcss from 'postcss';
 
 // Parts that look the same by day: the race track, the ribbon, the login scene, number plates, car colours and printed labels.
-const KEEP = /\.(track|scene|sector|marker|timing|ticker|race|screensaver|finish|idle|van|login(?=$|,|\s+form|-(scene|hills|rail|road|van|slogan))|plate|car-|overview-km|vehicle-label-print|vehicle-batch-(label|brand|content)|label-|wordmark|toast|scanner video|color-picker)|::backdrop|\bhtml\b/;
+const KEEP = /\.(track|scene|sector|marker|timing|ticker|race|screensaver|finish|idle|van|login(?=$|,|\s+form|-(scene|hills|rail|road|van|slogan))|besa-story|besa-road|besa-convoy|besa-light|besa-close|besa-text|besa-slogan|besa-steps|plate|car-|overview-km|vehicle-label-print|vehicle-batch-(label|brand|content)|label-|wordmark|toast|scanner video|color-picker)|::backdrop|\bhtml\b/;
 const PAINT = /^(background(-color|-image)?|color|border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-color)?|outline(-color)?|box-shadow|fill|stroke|--[\w-]+)$/;
 const COLOR = /#[0-9a-f]{3,8}\b/gi;
 

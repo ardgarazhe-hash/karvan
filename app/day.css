@@ -323,4 +323,7 @@ html.day .lapping{border:0;background:none}
 html.day .theme-button{border:1px solid #c7c0b2;background:#f8f7f5;color:#31302d}html.day .theme-button:hover{border-color:#cf9f68}
 html.day .setting-note{color:var(--muted)}html.day .app-errors li{border:1px solid var(--line)}html.day .app-errors li span{color:var(--muted)}
 html.day .error-page{background:var(--bg)}
+html.day{--lantern-frame:#78522b;--lantern-flame:#7f501f}
+html.day .besa-open{border:1px solid #c08d5870;background:#fefefe;color:#775322}html.day .besa-open:hover{border-color:#c08d58}
+html.day .besa-open.on-scene{box-shadow:0 0 34px #e2a85a66}
 

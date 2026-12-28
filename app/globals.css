@@ -1055,3 +1055,30 @@ html.day .login-slogan{color:#16283c;text-shadow:0 1px 24px #ffffffb0}
 .setting-note{color:var(--muted);font-size:14px}
 .app-errors ul{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}.app-errors li{display:block;border:1px solid var(--line);border-radius:10px;padding:12px 14px}.app-errors li span{color:var(--muted);font-size:14px}.app-errors summary{margin-top:8px;cursor:pointer;font-size:14px}.app-errors code{display:block;margin-top:8px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .error-page{min-height:100dvh;display:grid;place-items:center;padding:20px;background:var(--bg)}.error-page .module-card{width:min(520px,100%);padding:30px}.error-page h1{margin:26px 0 10px;font-size:26px}.error-page p{font-size:16px;line-height:1.55}.error-brand{display:flex;justify-content:space-between;align-items:center}.error-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.error-actions a{text-decoration:none}
+
+/* The caravan's lantern and "Our promise" (components/Besa.tsx). The story is always at night. */
+:root{--lantern-frame:#c08d58;--lantern-flame:#e2bb92}html.day{--lantern-frame:#8b6b3d;--lantern-flame:#c08d58}
+.lantern{flex:none}.lantern-flame{transform-origin:32px 46px;animation:flame 3.2s ease-in-out infinite}
+@keyframes flame{0%,100%{transform:scale(1);opacity:1}30%{transform:scale(.95,1.05);opacity:.9}65%{transform:scale(1.04,.96);opacity:.97}}
+.besa-open{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:7px 16px 7px 11px;border:1px solid #c08d5870;border-radius:999px;background:#1b1816;color:#f1e4d2;font:inherit;font-size:15px;font-weight:600;cursor:pointer}.besa-open:hover{border-color:#c08d58}
+.besa-open.on-scene{position:absolute;z-index:1;left:clamp(18px,4vw,70px);top:calc(clamp(20px,6vh,70px) + clamp(28px,4.2vw,68px)*2.1 + 20px);box-shadow:0 0 34px #e2a85a66}
+.client-space .besa-open{align-self:flex-start;justify-self:start}
+.besa-line{display:flex;align-items:center;gap:10px;margin:14px 0;font-weight:600}
+.besa-story{--lantern-frame:#f0c98f;--lantern-flame:#ffd9a0;width:min(560px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);margin:auto;padding:0;border:1px solid #57442f;border-radius:18px;background:#151210;color:#f3ece2;overflow:auto;box-shadow:0 30px 90px #000a}
+.besa-story::backdrop{background:#0a0807c0}.besa-story[open]{animation:besa-in .35s ease-out}@keyframes besa-in{from{opacity:0;transform:translateY(14px)}}
+.besa-story-in{position:relative}
+.besa-road{position:relative;height:clamp(190px,32vh,260px);overflow:hidden;background:linear-gradient(#0d0a1499,#120d0ccc 70%,#151210),url(/scene/hills-night.webp) center 60%/cover}
+.besa-road:after{content:'';position:absolute;inset:auto 0 0;height:22%;background:linear-gradient(#1d1a1a,#151210)}
+.besa-convoy{position:absolute;z-index:1;left:27%;bottom:9%;display:flex;gap:14px;filter:brightness(.6);transition:filter 1.2s,left 1.2s;animation:convoy 5s ease-in-out infinite}.besa-convoy img{width:190px;height:auto;flex:none}
+@keyframes convoy{0%,100%{transform:translateX(0)}50%{transform:translateX(-14px)}}
+.besa-light{position:absolute;z-index:2;left:5%;bottom:11%;transition:left 1.2s ease-in-out,bottom 1.2s ease-in-out;filter:drop-shadow(0 0 16px #ffb45c)}
+.besa-light:before{content:'';position:absolute;inset:-110px;z-index:-1;border-radius:50%;background:radial-gradient(#ff9d3a3d,#ff9d3a22 38%,#0000 68%);animation:glow 3.2s ease-in-out infinite}@keyframes glow{50%{opacity:.75}}
+.scene-1 .besa-convoy,.scene-2 .besa-convoy{animation:none}.scene-1 .besa-light{left:calc(50% - 42px);bottom:44%}.scene-1 .besa-convoy{filter:brightness(.85)}
+.scene-2 .besa-light{left:calc(50% - 42px);bottom:46%}.scene-1 .besa-convoy,.scene-2 .besa-convoy{left:calc(50% - 197px)}.scene-2 .besa-convoy{filter:brightness(1.05)}
+.besa-close{position:absolute;z-index:3;top:12px;right:12px;display:grid;place-items:center;width:44px;height:44px;border:1px solid #ffffff30;border-radius:50%;background:#151210cc;color:#f3ece2;cursor:pointer}
+.besa-text{padding:20px 26px 24px}.besa-text h2{margin:0 0 10px;font-size:23px;color:#e2bb92}.besa-text p{margin:0;min-height:4.6em;font-size:17px;line-height:1.55;color:#f3ece2}
+.besa-text ul{display:grid;gap:10px;margin:12px 0 0;padding:14px 0 0;border-top:1px solid #3d3125;list-style:none}.besa-text li{display:grid;grid-template-columns:92px 1fr;gap:12px;font-size:15px;line-height:1.45}.besa-text li b{color:#e2bb92}.besa-text li span{color:#d9cfc2}
+.scene-2 .besa-text p{min-height:0}.besa-text .besa-slogan{margin-top:14px;font-weight:700}
+.besa-actions{display:flex;justify-content:space-between;align-items:center;margin-top:20px}.besa-steps{display:flex;gap:8px}.besa-steps i{width:8px;height:8px;border-radius:50%;background:#5a4a39}.besa-steps i.on{width:22px;border-radius:5px;background:#e2bb92}
+@media(max-width:900px){.besa-open.on-scene{left:auto;right:16px;top:18px}}
+@media(prefers-reduced-motion:reduce){.lantern-flame,.besa-story[open],.besa-convoy,.besa-light:before{animation:none}.besa-light,.besa-convoy{transition:none}}

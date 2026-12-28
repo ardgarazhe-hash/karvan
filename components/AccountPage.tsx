@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import LanguageSelect from './LanguageSelect';
 import ThemeButton from './ThemeButton';
 import Logo from './Logo';
+import Besa from './Besa';
 import { useLang } from '@/lib/language';
 
 export const minPassword = 8;
@@ -22,6 +23,7 @@ export default function AccountPage({ onSubmit, children }: { onSubmit?: () => v
       <Van place="ahead" /><Van place="behind" /><Van />
       <p className="login-slogan">{sq ? <>Lëvizja<br />nuk ndalet.</> : <>Movement<br />never stops.</>}</p>
     </div>
+    <Besa className="on-scene" />
     <form onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit?.(); }}>
       <div className="login-tools"><LanguageSelect /><ThemeButton /></div>
       <div className="login-brand"><Logo size={48} /><div><div className="wordmark">KARVAN</div>

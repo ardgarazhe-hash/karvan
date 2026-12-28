@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import LanguageSelect from '@/components/LanguageSelect';
 import Logo from '@/components/Logo';
+import { BesaLine } from '@/components/Besa';
 import { supabase } from '@/lib/supabase';
 import { dateText, numberLocale, say, sayError, severityText, useLang } from '@/lib/language';
 
@@ -77,6 +78,7 @@ export default function ClientQuote() {
     {quote === undefined ? <p>{sq ? 'Duke ngarkuar...' : 'Loading...'}</p>
       : !quote ? <p>{error.text ? sayError(error.text, lang) : sq ? 'Kjo lidhje nuk është e vlefshme.' : 'This link is not valid.'}</p> : <>
       <h1>{visit ? (sq ? 'Oferta juaj' : 'Your quote') : (sq ? 'Oferta për riparim' : 'Repair quote')}</h1>
+      <BesaLine />
       {phases.length > 1 && <p>{sq ? 'Një ofertë me disa faza. Përgjigjuni secilës veçmas.' : 'One quote in phases. Answer each one separately.'}</p>}
       {phases.map(({ id, job, extra }, n) => { const status = extra ? extra.status : job ? job.status : visit!.status; const title = extra ? (sq ? 'Punë shtesë' : 'Extra work') : job ? (sq ? 'Riparimi' : 'Repair') : (sq ? 'Vizita dhe diagnostikimi' : 'Visit and diagnosis');
         return <section key={id} className={`phase ${status === 'sent' ? 'answer' : ''}`}>
