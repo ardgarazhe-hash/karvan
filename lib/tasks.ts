@@ -4,10 +4,11 @@ import { supabase } from './supabase';
 import { allRows, counted } from './rows';
 import type { Alert } from './db';
 import type { JobPart } from './stock';
+import type { Charge } from './payments';
 
 /** Where a notification leads: the record, and the part of it to work on. */
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'plans' | 'stock' | 'quotes'; id: string; focus?: string };
+export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'plans' | 'stock' | 'quotes' | 'payments'; id: string; focus?: string };
 /** One next step. "mine" means the signed-in person has to act; the others are for information. */
 export type Task = { key: string; vehicleId: string; plate: string; step: string; detail?: string; mine: boolean; ring: boolean; target: Target };
 
@@ -22,7 +23,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const [w, i, q, v, e, z] = await Promise.all([
     sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,parts_missing,second_visit_at,extended_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
       .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
-    sb.from('inspections').select('id,vehicle_id,performed_by,visit_waiting,visit_at,vehicles(registration)').neq('status', 'closed'),
+    sb.from('inspections').select('id,vehicle_id,performed_by,visit_waiting,payment_waiting,visit_at,vehicles(registration)').neq('status', 'closed'),
     admin ? allRows(() => sb.from('quotes').select('id,work_order_id,status,total,expires_at', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')) : null,
     admin ? sb.from('vehicles').select('id,registration,stage,stage_detail').in('stage', ['codes', 'unrepaired']).not('status', 'in', '(inactive,sold)') : null,
     admin ? allRows(() => sb.from('quote_additions').select('id,work_order_id,status,total,expires_at,created_at,responded_at', counted).neq('status', 'withdrawn').order('number', { ascending: false }).order('id')) : null,
@@ -33,8 +34,9 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const today = endOfToday();
 
   // Stock is extra information: the job steps still show if it cannot be read.
-  const [needed, late, asked] = admin ? await Promise.all([sb.rpc('job_parts_status'), sb.from('part_orders').select('id,supplier,expected_at').eq('status', 'ordered').lt('expected_at', localDate()),
-    allRows(() => sb.from('job_parts').select('id,work_order_id,confirmed_at,work_orders!inner(status)', counted).or('confirmed_at.is.null,and(approved_at.is.null,client_state.is.null)').not('work_orders.status', 'in', '(completed,cancelled)').order('id'))]) : [null, null, null];
+  const [needed, late, asked, unpaid] = admin ? await Promise.all([sb.rpc('job_parts_status'), sb.from('part_orders').select('id,supplier,expected_at').eq('status', 'ordered').lt('expected_at', localDate()),
+    allRows(() => sb.from('job_parts').select('id,work_order_id,confirmed_at,work_orders!inner(status)', counted).or('confirmed_at.is.null,and(approved_at.is.null,client_state.is.null)').not('work_orders.status', 'in', '(completed,cancelled)').order('id')), sb.rpc('payments_overview')]) : [null, null, null, null];
+  const blocking = ((unpaid?.data || []) as Charge[]).filter(c => c.blocking); // accepted work that waits for its payment
   const requests = new Set((asked?.data || []).filter((x: any) => !x.confirmed_at).map((x: any) => x.work_order_id as string)); // parts that wait for price and availability
   const offers = new Set((asked?.data || []).filter((x: any) => x.confirmed_at).map((x: any) => x.work_order_id as string)); // confirmed during the repair, the client was not asked yet
   const needs = ((needed?.data || []) as JobPart[]).filter(n => n.counted && n.state !== 'used');
@@ -49,7 +51,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const [programs, approvals] = admin ? await Promise.all([allRows(() => sb.from('service_programs').select('vehicle_id,status,last_error,vehicles(registration,status)', counted).neq('status', 'paused').order('vehicle_id')),
     allRows(() => sb.from('service_approvals').select('id,vehicle_id,status,valid_until', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id'))]) : [null, null];
   // One failed request must not look like "not approved", or like a step that is over: keep the last list and ask again.
-  if ([needed, late, asked, programs, approvals].some(r => r?.error)) { if (missed++ < 3) return null; } else missed = 0;
+  if ([needed, late, asked, unpaid, programs, approvals].some(r => r?.error)) { if (missed++ < 3) return null; } else missed = 0;
   const known = !approvals?.error;
   const approval = (vehicle: string) => (approvals?.data || []).find((x: any) => x.vehicle_id === vehicle) as any;
   for (const p of (programs?.data || []) as any[]) {
@@ -63,6 +65,11 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   for (const x of (z?.data || []) as any[]) {
     const step = x.status === 'declined' ? 'visit_quote_declined' : new Date(x.expires_at) < new Date() ? 'visit_quote_expired' : 'visit_quote_client', mine = step !== 'visit_quote_client';
     tasks.push({ key: `${x.id}:${step}:${x.created_at}`, vehicleId: '', plate: x.customers?.name || '—', step, detail: mine ? undefined : x.expires_at, mine, ring: mine, target: { kind: 'quotes', id: x.id } });
+  }
+
+  for (const c of blocking) {
+    const o = ((w.data || []) as any[]).find(x => x.id === c.order_id);
+    tasks.push({ key: `${c.id}:payment`, vehicleId: o?.vehicle_id || '', plate: c.kind === 'visit' ? c.customer || '—' : c.plates[0] || '—', step: 'payment', mine: true, ring: true, target: { kind: 'payments', id: c.id } });
   }
 
   for (const o of (w.data || []) as any[]) {
@@ -116,7 +123,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
     } else if (visit && visit > today) add('visit_later', false, '.parts-panel', o.second_visit_at);
 
     if (o.status === 'open') {
-      if (!admin) continue;
+      if (!admin || blocking.some(c => c.order_id === o.id && c.kind === 'repair')) continue;
       if (!o.source_inspection_id && !o.parent_order_id && !o.planned_service) { add('approve', true, '.assign-panel'); continue; }
       const quote = (q?.data || []).find((x: any) => x.work_order_id === o.id) as any;
       if (quote?.status === 'sent') {
@@ -134,6 +141,10 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   for (const x of (i.data || []) as any[]) {
     if (x.visit_waiting) { // the visit itself is the admin's notification
       if (!admin && x.performed_by) tasks.push({ key: `${x.id}:visit_waiting`, vehicleId: x.vehicle_id, plate: x.vehicles?.registration || '—', step: 'visit_waiting', detail: x.visit_at || undefined, mine: false, ring: false, target: { kind: 'inspection', id: x.id } });
+      continue;
+    }
+    if (x.payment_waiting && (x.performed_by || !admin)) { // the payment is the admin's notification
+      if (!admin && x.performed_by) tasks.push({ key: `${x.id}:payment_waiting`, vehicleId: x.vehicle_id, plate: x.vehicles?.registration || '—', step: 'payment_waiting', detail: x.visit_at || undefined, mine: false, ring: false, target: { kind: 'inspection', id: x.id } });
       continue;
     }
     if (!admin && !x.performed_by) continue;

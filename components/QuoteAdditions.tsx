@@ -6,7 +6,7 @@ import type { Item } from '@/lib/clients';
 import ClientMessage, { clientOf, hello, type Message } from './ClientMessage';
 import { sentState } from './SentList';
 
-export type Addition = { id: string; status: 'sent' | 'accepted' | 'declined'; reason: string | null; items: (Item & { type: string; unit_price: number; job_part?: string })[]; total: number; client_name: string | null; client_note: string | null; expires_at: string; responded_at: string | null };
+export type Addition = { id: string; status: 'sent' | 'accepted' | 'declined'; reason: string | null; items: (Item & { type: string; unit_price: number; job_part?: string })[]; total: number; client_name: string | null; client_note: string | null; expires_at: string; responded_at: string | null; added_at: string | null };
 /** A part the technician asked for, confirmed by the admin, that still has to be offered to the client. */
 export type ReadyPart = { id: string; description: string; quantity: number; price: number };
 type Line = { job_part?: string; type: string; description: string; quantity: string; unit_price: string };
@@ -42,7 +42,7 @@ export default function QuoteAdditions({ order, rows, ready, editable, onChanged
     setBusy(false);
     if (r.error) return setMsg(r.error.message);
     setLines(null);
-    if (phone) setMsg(sq ? 'Shtesa u pranua dhe iu dërgua teknikut.' : 'The addition was accepted and sent to the technician.');
+    if (phone) setMsg(sq ? 'Shtesa u pranua. Hyn në punë sapo të paguhet.' : 'The addition was accepted. It joins the job once it is paid.');
     else setMessage({ ...who, subject: sq ? 'Punë shtesë për automjetin' : 'Extra work for the vehicle', text: [hello(who.name, sq), sq ? `Gjatë punës në automjetin ${who.plate} gjetëm diçka më shumë. E shtuam te oferta juaj.` : `While working on vehicle ${who.plate} we found something more. We added it to your quote.`,
       sq ? 'Shiheni dhe përgjigjuni këtu:' : 'See it and answer here:', `${location.origin}/quote/${r.data}`].join('\n') });
     onChanged();
@@ -63,6 +63,7 @@ export default function QuoteAdditions({ order, rows, ready, editable, onChanged
       <ul className="line-list">{a.items.map((i, n) => <li key={n}><span>{i.sq} × {Number(i.quantity).toLocaleString(numberLocale(lang))}</span><strong>{money(Number(i.total))}</strong></li>)}</ul>
       <p className="phase-total">{sq ? 'Totali' : 'Total'}: <b>{money(Number(a.total))}</b></p>
       {a.responded_at && <p>{[dateText(new Date(a.responded_at), lang, 'dateTime'), a.client_name || (a.status === 'accepted' && (sq ? 'me telefon' : 'by phone'))].filter(Boolean).join(' · ')}</p>}
+      {a.status === 'accepted' && !a.added_at && <p><b>{sq ? 'Pret pagesën. Hyn në punë sapo ta regjistroni te Klientët → Pagesat.' : 'Waiting for payment. It joins the job once you record it under Clients → Payments.'}</b></p>}
       {a.client_note && <blockquote>{a.client_note}</blockquote>}
       {a.status === 'sent' && editable && !lines && <div className="parts-actions"><button type="button" className="secondary-btn" onClick={start}>{sq ? 'Ndrysho ose dërgo përsëri' : 'Change or send again'}</button><button type="button" className="secondary-btn" disabled={busy} onClick={() => void withdraw()}>{sq ? 'Tërhiqe shtesën' : 'Withdraw the addition'}</button></div>}
     </section>; })}

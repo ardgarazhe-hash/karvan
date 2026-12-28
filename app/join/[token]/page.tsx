@@ -7,7 +7,7 @@ import { roleText, sayError, useLang } from '@/lib/language';
 
 type Invite = { company: string; name: string; email: string; role: string; status: 'open' | 'used' | 'expired' };
 
-/** Opened from the private link of an invitation: the person chooses a password and joins the organization. */
+/** Opened from the private link of an invitation: staff or a client choose a password. */
 export default function Join() {
   const { token } = useParams<{ token: string }>();
   const [lang] = useLang();

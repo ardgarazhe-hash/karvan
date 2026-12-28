@@ -7,12 +7,13 @@ import { supabase } from '@/lib/supabase';
 import { dateText, numberLocale, say, sayError, severityText, useLang } from '@/lib/language';
 
 type Line = { sq: string; en: string; quantity: number; unit_price: number; total: number };
-type Extra = { id: string; status: string; reason: string | null; items: Line[]; total: number; expires_at: string; version: string; since: string };
+type Pay = { due: number; paid: number; held: boolean } | null;
+type Extra = { id: string; status: string; reason: string | null; items: Line[]; total: number; expires_at: string; version: string; since: string; payment: Pay };
 type Job = {
-  id: string; order_number: string; vehicle: string; plate: string; status: string; items: Line[]; previous: Line[] | null; total: number; currency: string; expires_at: string; since: string; additions: Extra[];
+  id: string; order_number: string; vehicle: string; plate: string; status: string; items: Line[]; previous: Line[] | null; total: number; currency: string; expires_at: string; since: string; additions: Extra[]; payment: Pay;
   findings: { source: string; severity: string }[]; progress: 'ready' | 'handed_over' | 'cancelled' | null; repaired: boolean; work_done: string | null;
 };
-type Visit = { number: string; status: string; version: string; visit_at: string | null; place: string | null; note: string | null; visit_fee: number; expires_at: string; since: string; vehicles: { plate: string; vehicle: string; fee: number; waived: boolean }[] };
+type Visit = { payment: Pay; number: string; status: string; version: string; visit_at: string | null; place: string | null; note: string | null; visit_fee: number; expires_at: string; since: string; vehicles: { plate: string; vehicle: string; fee: number; waived: boolean }[] };
 type Quote = { company: string; visit: Visit | null; jobs: Job[] };
 
 // Opened by the client from the private link, without an account. One quote with all its phases, answered one by one.
@@ -52,7 +53,9 @@ export default function ClientQuote() {
   };
   const progress = (j: Job) => j.progress === 'ready' ? j.repaired ? (sq ? 'Automjeti juaj është gati. Mund ta merrni.' : 'Your vehicle is ready. You can collect it.') : (sq ? 'Riparimi nuk u krye. Mund ta merrni automjetin.' : 'The repair was not done. You can collect your vehicle.')
     : j.progress === 'handed_over' ? (sq ? 'Automjeti u dorëzua. Faleminderit!' : 'The vehicle has been handed over. Thank you!') : j.progress === 'cancelled' ? (sq ? 'Ky urdhër u anulua.' : 'This order was cancelled.')
+    : j.status === 'accepted' && j.payment?.held ? (sq ? 'Faleminderit! Oferta u pranua. Puna fillon pasi të kryhet pagesa.' : 'Thank you! The quote is accepted. Work begins once it is paid.')
     : j.status === 'accepted' ? (sq ? 'Faleminderit! Oferta u pranua dhe puna do të fillojë.' : 'Thank you! The quote is accepted and work will begin.') : said[j.status];
+  const payment = (p: Pay, currency?: string) => p && (Number(p.due) > 0 || Number(p.paid) > 0) && <p className="client-quote-total">{Number(p.paid) >= Number(p.due) ? <b>{sq ? 'Paguar' : 'Paid'}</b> : <>{sq ? 'Për t’u paguar' : 'To be paid'}: <b>{money(Number(p.due) - Number(p.paid), currency)}</b></>}</p>;
   const table = (items: Line[], currency?: string) => <table><tbody>{items.map((x, n) => <tr key={n}><td>{sq ? x.sq : x.en}</td><td>{Number(x.quantity).toLocaleString(numberLocale(lang))} × {money(x.unit_price, currency)}</td><td><b>{money(x.total, currency)}</b></td></tr>)}</tbody></table>;
   const form = (id: string, until: string, fn: string, args: object) => <>
     <p>{sq ? 'E vlefshme deri më' : 'Valid until'} {dateText(new Date(until), lang)}</p>
@@ -83,15 +86,15 @@ export default function ClientQuote() {
             {visit.note && <p style={{ whiteSpace: 'pre-line' }}>{visit.note}</p>}
             <table><tbody>{Number(visit.visit_fee) > 0 && <tr><td>{sq ? 'Vizita' : 'Visit'}</td><td><b>{money(visit.visit_fee)}</b></td></tr>}
               {visit.vehicles.map(v => <tr key={v.plate}><td>{sq ? 'Diagnostikimi' : 'Diagnosis'} <b>{v.plate}</b> {v.vehicle}</td><td><b>{v.waived ? (sq ? 'Falas' : 'Free') : money(v.fee)}</b></td></tr>)}</tbody></table>
-            <p className="client-quote-total">{sq ? 'Totali' : 'Total'}: <b>{money(visitTotal)}</b></p>
+            <p className="client-quote-total">{sq ? 'Totali' : 'Total'}: <b>{money(visitTotal)}</b></p>{payment(visit.payment)}
             {status === 'sent' ? form(id, visit.expires_at, 'respond_visit', { p_version: visit.version }) : <p className="notice" role="status">{status === 'accepted' ? (sq ? 'Faleminderit! Vizita u pranua. Riparimet që duhen do të shtohen këtu.' : 'Thank you! The visit is accepted. Any repairs needed will be added here.') : status === 'withdrawn' ? (sq ? 'Kjo vizitë u anulua.' : 'This visit was cancelled.') : said[status]}</p>}</>}
           {job && <p>{job.vehicle} · <b>{job.plate}</b> · {job.order_number}</p>}
-          {job && extra && <>{extra.reason && <p style={{ whiteSpace: 'pre-line' }}>{extra.reason}</p>}{table(extra.items, job.currency)}<p className="client-quote-total">{sq ? 'Totali' : 'Total'}: <b>{money(extra.total, job.currency)}</b></p>
+          {job && extra && <>{extra.reason && <p style={{ whiteSpace: 'pre-line' }}>{extra.reason}</p>}{table(extra.items, job.currency)}<p className="client-quote-total">{sq ? 'Totali' : 'Total'}: <b>{money(extra.total, job.currency)}</b></p>{payment(extra.payment, job.currency)}
             {status === 'sent' ? form(id, extra.expires_at, 'respond_quote_addition', { p_addition: extra.id, p_version: extra.version }) : <p className="notice" role="status">{status === 'accepted' ? (sq ? 'Faleminderit! Puna shtesë u pranua.' : 'Thank you! The extra work is accepted.') : said[status]}</p>}</>}
           {job && !extra && <>
             {job.work_done && <><h3>{sq ? 'Puna e kryer' : 'Work done'}</h3><p style={{ whiteSpace: 'pre-line' }}>{job.work_done}</p></>}
             {job.findings.length > 0 && <><h3>{sq ? 'Çfarë gjetëm' : 'What we found'}</h3><ul>{job.findings.map((f, k) => <li key={k}>{say(f.source, lang)}{f.severity && ` · ${severityText(f.severity, lang)}`}</li>)}</ul></>}
-            {!['changing', 'replaced'].includes(status) && <><h3>{sq ? 'Pjesët dhe puna' : 'Parts and labour'}</h3>{table(job.items, job.currency)}<p className="client-quote-total">{sq ? 'Totali' : 'Total'}: <b>{money(job.total, job.currency)}</b></p></>}
+            {!['changing', 'replaced'].includes(status) && <><h3>{sq ? 'Pjesët dhe puna' : 'Parts and labour'}</h3>{table(job.items, job.currency)}<p className="client-quote-total">{sq ? 'Totali' : 'Total'}: <b>{money(job.total, job.currency)}</b></p>{payment(job.payment, job.currency)}</>}
             {status === 'sent' && job.previous && JSON.stringify(job.previous) !== JSON.stringify(job.items) && <details><summary>{sq ? 'Oferta ndryshoi. Shihni versionin e mëparshëm' : 'The quote changed. See the earlier version'}</summary>{table(job.previous, job.currency)}</details>}
             {status === 'sent' ? form(id, job.expires_at, 'respond_quote', { p_quote: job.id }) : progress(job) && <p className="notice" role="status">{progress(job)}</p>}</>}
         </section>; })}

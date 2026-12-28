@@ -71,7 +71,7 @@ export const statusText = from({
 // What a car is waiting for, and who acts next.
 export const stageText = from({
   inspection: ['Në inspektim', 'In inspection'], quote: ['Në pritje të ofertës', 'Waiting for quote'],
-  client: ['Në pritje të klientit', 'Waiting for client'], declined: ['Oferta u refuzua', 'Quote declined'],
+  client: ['Në pritje të klientit', 'Waiting for client'], payment: ['Në pritje të pagesës', 'Waiting for payment'], declined: ['Oferta u refuzua', 'Quote declined'],
   repair: ['Në riparim', 'In repair'], parts: ['Në pritje të pjesëve', 'Waiting for parts'],
   visit: ['Vizita e dytë', 'Second visit'],
   final_check: ['Kontrolli përfundimtar', 'Final check'], ready: ['Gati për dorëzim', 'Ready for pickup'],
@@ -82,6 +82,7 @@ export const stageNext = from({
   inspection: ['Tekniku duhet të plotësojë inspektimin.', 'The technician needs to complete the inspection.'],
   quote: ['Administratori duhet të vendosë çmimet dhe të dërgojë ofertën.', 'The admin needs to enter prices and send the quote.'],
   client: ['Klienti duhet të përgjigjet.', 'The client needs to answer.'],
+  payment: ['Administratori duhet të regjistrojë pagesën ose ta lejojë punën pa pagesë.', 'The admin needs to record the payment, or let the work go ahead unpaid.'],
   declined: ['Administratori duhet të dërgojë një ofertë të re ose të anulojë urdhrin.', 'The admin needs to send a new quote or cancel the order.'],
   repair: ['Tekniku po punon.', 'The technician is working on it.'], parts: ['Puna vazhdon kur të vijnë pjesët.', 'Work continues when the parts arrive.'],
   visit: ['Pjesët mbërritën. Automjeti kthehet për vizitën e dytë.', 'The parts are here. The vehicle returns for the second visit.'],
@@ -99,7 +100,7 @@ export const levelText = from({ normal: ['Normale', 'Normal'], hard: ['E shpesht
 export const conditions = ['short_trips', 'dust', 'idling'] as const;
 export const conditionText = from({ short_trips: ['Rrugë të shkurtra, nën 10 km', 'Short trips, under 10 km'], dust: ['Rrugë të pashtruara ose me pluhur', 'Unpaved or dusty roads'], idling: ['Motori punon gjatë në vend, ose tërheq rimorkio', 'Long idling, or towing a trailer'] });
 export const visitText = from({ proposed: ['Pret konfirmimin e klientit', 'Waiting for the client to confirm'], confirmed: ['E konfirmuar nga klienti', 'Confirmed by the client'], change: ['Klienti kërkoi kohë tjetër', 'The client asked for another time'] });
-export const roleText = from({ owner: ['Pronar', 'Owner'], admin: ['Administrator', 'Administrator'], technician: ['Teknik', 'Technician'], viewer: ['Shikues', 'Viewer'] });
+export const roleText = from({ owner: ['Pronar', 'Owner'], admin: ['Administrator', 'Administrator'], technician: ['Teknik', 'Technician'], viewer: ['Shikues', 'Viewer'], client: ['Klient', 'Client'] });
 
 // Messages from the app and from database triggers.
 const messages: Pair[] = [
@@ -208,6 +209,16 @@ const messages: Pair[] = [
   ['Konfirmoni më parë pjesët e kërkuara, te Pjesët → Kërkesat.', 'Confirm the requested parts first.'],
   ['Tekniku ka kërkuar një pjesë për të cilën nuk është vendosur ende. Konfirmojeni ose hiqeni më parë.', 'The technician asked for a part that is not decided yet. Confirm it or remove it first.'],
   ['Kjo punë nuk mund të fillojë ende: pjesët e saj nuk janë në magazinë.', 'This job cannot start yet: its parts are not in storage.'],
+  ['Vizita nuk është paguar ende.', 'The visit is not paid yet.'],
+  ['Klienti nuk e ka paguar ende këtë riparim. Regjistroni pagesën ose lejojeni pa pagesë.', 'The client has not paid this repair yet. Record the payment or let it go ahead.'],
+  ['Klienti pranoi punë shtesë që nuk është paguar ende. Regjistroni pagesën ose lejojeni pa pagesë.', 'The client accepted extra work that is not paid yet. Record the payment or let it go ahead.'],
+  ['Kjo shumë nuk u gjet. Rifreskoni listën.', 'This amount was not found. Refresh the list.'],
+  ['Shkruani një shumë të vlefshme.', 'Enter a valid amount.'],
+  ['Shuma është më e madhe se ajo që mbetet për t’u paguar.', 'The amount is more than what is owed.'],
+  ['Data e pagesës nuk mund të jetë në të ardhmen.', 'The payment date cannot be in the future.'],
+  ['Zgjidhni si u pagua.', 'Choose how it was paid.'],
+  ['Ky email i përket një llogarie të personelit.', 'This email belongs to a staff account.'],
+  ['Ky email i përket një llogarie klienti.', 'This email belongs to a client account.'],
   ['Shkruani çmimin e pjesës.', 'Enter the price of the part.'],
   ['Kjo kërkesë ka ndryshuar. Rifreskoni listën.', 'This request has changed. Refresh the list.'],
   ['Ky numër i përket një pjese tjetër.', 'This number already belongs to another part.'],

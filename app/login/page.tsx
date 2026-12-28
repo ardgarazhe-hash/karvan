@@ -55,7 +55,7 @@ export default function LoginPage() {
         <button type="submit" className="primary-btn" disabled={loading}>{forgot ? (loading ? (sq ? 'Duke dërguar...' : 'Sending...') : (sq ? 'Dërgo lidhjen' : 'Send the link'))
           : loading ? (sq ? 'Duke hyrë...' : 'Signing in...') : (sq ? 'Hyr' : 'Sign in')}</button></>}
       <button type="button" className="text-btn login-switch" onClick={() => change(!forgot)}>{forgot ? (sq ? 'Kthehu te hyrja' : 'Back to sign in') : (sq ? 'Keni harruar fjalëkalimin?' : 'Forgot your password?')}</button>
-      <p className="login-note">{sq ? 'Vetëm për personelin e autorizuar të KARVAN' : 'Authorized KARVAN personnel only'}</p>
+      <p className="login-note">{sq ? 'Për personelin dhe klientët e ftuar të KARVAN' : 'For KARVAN staff and invited clients'}</p>
     </AccountPage>
   );
 }

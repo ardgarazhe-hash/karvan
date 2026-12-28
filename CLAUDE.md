@@ -128,6 +128,9 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/QuoteAdditions.tsx` | Extra work on a job the client accepted: a new phase of the same quote |
 | `components/ClientMessage.tsx` | The message with a private link: copy, WhatsApp or email. Use it for every client link |
 | `components/Customers.tsx`, `lib/clients.ts` | Customers as cards, and the profile: contact, vehicles, quotes, work orders and the history of interactions |
+| `components/Payments.tsx`, `lib/payments.ts` | Payments tab and the payments on the customer profile: what each accepted phase costs, what was paid, and which work waits |
+| `components/ClientAccess.tsx` | Customer profile: invites the client to their own space, removes access |
+| `app/client/page.tsx` | The client's own space, behind a password: quotes, payments, finished work, next service |
 | `components/Extras.tsx` | Vehicle archive, order costs and client confirmation |
 | `components/CircularCommandCenter.tsx` | Circular dashboard |
 | `components/LanguageSelect.tsx` | Language dropdown: Shqip / English |
@@ -145,6 +148,8 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 - **owner / admin:** full access to their own organization's data.
 - **technician:** sees only Work orders, Inspections and Scan, limited to assigned work. Scanning a vehicle also opens its file (driver reports, codes, past services), without client or prices. Can't change assignment, instructions, schedule or costs.
 - **viewer:** exists in the database but can't use the app.
+
+- **client:** not a role in `profiles`. A client signs in through `client_accounts` and may only call `client_space()`; staff rules and tables never apply to them. They see quotes, payments, finished work and the next service, never inspection results, photos, live status or notes. Never give a client a `profiles` row.
 
 An account also needs an active row in `profiles`, otherwise the app refuses access. `accept_invite` creates it from an invitation (valid for 7 days), and `update_staff` changes it. Nobody can change their own role or access, or the owner's.
 
@@ -182,6 +187,12 @@ A client gets one quote for each visit, never separate quotes for the same work.
 - Technicians see the time and place of the visit, never the fees.
 - The service calendar shows each sent or accepted visit once, with all its vehicles. Declined and withdrawn visits are left out. "Schedule visit" there opens the visit quote; "Work without a quote" creates a draft work order, for repairs only.
 
+### Payments
+
+- Accepting a phase makes a `charges` row. What is owed is always worked out (`charge_due`): a removed diagnosis fee or a cancelled order changes it. Phases accepted before `031` have none.
+- The work of a phase waits until it is paid (`record_payment`) or the admin lets it go ahead (`release_charge`): the visit holds the inspections (`inspections.payment_waiting`), a repair stays `open`, and extra work joins the job later (`open_addition`, `quote_additions.added_at`). An unpaid addition stops the job from being closed. Planned services are owed, not held.
+- Technicians never see amounts. VAT and invoices are not built yet.
+
 ### Maintenance plans
 
 1. Closing the first inspection of a vehicle proposes a plan (`service_programs`, `maintenance_plans`) from the parts database (`service_templates`, read through `service_catalogue`). A row for the make and model replaces the general one. Each part has three frequencies: `normal`, `hard` and `severe`. An empty one is worked out from the normal km: 80% and 70% for a general row. City use counts as hard, full load as severe, and each hard condition is one step more (`service_level`).
@@ -204,6 +215,7 @@ Automatic; never set it by hand. `vehicles.stage` says what the vehicle is waiti
 | `inspection` | Në inspektim | In inspection | `attention` |
 | `quote` | Në pritje të ofertës | Waiting for quote | `attention` |
 | `client` | Në pritje të klientit | Waiting for client | `attention` |
+| `payment` | Në pritje të pagesës | Waiting for payment | `attention` |
 | `declined` | Oferta u refuzua | Quote declined | `attention` |
 | `repair` | Në riparim | In repair | `maintenance` |
 | `parts` | Në pritje të pjesëve | Waiting for parts | `maintenance`, or `attention` before the client accepts |
@@ -226,7 +238,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Vehicles have two links to `customers`: use `customers!vehicles_customer_id_fkey(name)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
 - Load lists that keep growing with `allRows` and `counted`, ordered by a unique column last. A plain `select` stops at 1000 rows without an error.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql` and `030_wait_for_parts.sql` must be run in Supabase before this version of the app is used.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql`, `030_wait_for_parts.sql`, `031_payments.sql` and `032_client_space.sql` must be run in Supabase before this version of the app is used.
 - Signed-out visitors may only call `get_quote`, `respond_quote`, `respond_visit`, `respond_quote_addition`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), `get_invite`, `link_opened`, and with the client's plan link `get_service_plan`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 

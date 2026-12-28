@@ -47,6 +47,8 @@ const steps: Record<string, [sq: string, en: string]> = {
   visit_quote_client: ['Në pritje që klienti të pranojë vizitën', 'Waiting for the client to accept the visit'],
   visit_quote_expired: ['Oferta e vizitës skadoi: dërgojeni përsëri', 'The visit quote expired: send it again'],
   visit_quote_declined: ['Klienti e refuzoi vizitën: vendosni si të vazhdohet', 'The client declined the visit: decide what to do'],
+  payment: ['Klienti pranoi: regjistroni pagesën që puna të fillojë', 'The client accepted: record the payment so the work can start'],
+  payment_waiting: ['Inspektimi hapet kur të paguhet vizita', 'The inspection opens when the visit is paid'],
   visit_waiting: ['Inspektimi hapet kur klienti të pranojë vizitën', 'The inspection opens when the client accepts the visit'],
   extra_send: ['Pjesët u konfirmuan: dërgojani klientit punën shtesë', 'The parts are confirmed: send the extra work to the client'],
   extra_client: ['Në pritje të përgjigjes për punën shtesë', 'Waiting for the answer about the extra work'],

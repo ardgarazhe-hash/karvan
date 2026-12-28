@@ -19,7 +19,7 @@ type Order = Pause & {
   odometer_out: number | null; vehicle_id: string; source_inspection_id: string | null; parent_order_id: string | null; planned_service: boolean; appointment_state: Visit['appointment_state']; evaluation: Finding[] | null; remaining_codes: string[] | null;
   vehicles: { registration: string; make: string; model: string; model_year: number | null; engine: string | null; vin: string | null; current_odometer: number | null } | null;
 };
-type Check = { id: string; started_at: string; visit_waiting: boolean; visit_at: string | null; visit_place: string | null; vehicles: { registration: string; make: string; model: string } | null; inspection_results: { result: string }[] | null };
+type Check = { id: string; started_at: string; visit_waiting: boolean; payment_waiting: boolean; visit_at: string | null; visit_place: string | null; vehicles: { registration: string; make: string; model: string } | null; inspection_results: { result: string }[] | null };
 type Group = 'todo' | 'waiting' | 'review' | 'done';
 type Props = { lang: Lang; name: string; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen: (target: Target) => void };
 
@@ -49,7 +49,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
       supabase.from('work_orders')
         .select('id,order_number,title,complaint,resolution,status,priority,appointment_at,completed_at,procedure_instructions,checklist,technician_notes,technician_submitted_at,odometer_out,vehicle_id,source_inspection_id,parent_order_id,evaluation,remaining_codes,parts_waiting_since,parts_missing,parts_note,second_visit_at,planned_service,appointment_state,vehicles!work_orders_vehicle_id_fkey(registration,make,model,model_year,engine,vin,current_odometer)')
         .order('appointment_at', { ascending: true, nullsFirst: false }),
-      supabase.from('inspections').select('id,started_at,visit_waiting,visit_at,visit_place,vehicles(registration,make,model),inspection_results(result)').neq('status', 'closed').order('started_at')
+      supabase.from('inspections').select('id,started_at,visit_waiting,payment_waiting,visit_at,visit_place,vehicles(registration,make,model),inspection_results(result)').neq('status', 'closed').order('started_at')
     ]);
     const failed = w.error || i.error;
     if (failed) setError(failed.message);
@@ -167,11 +167,11 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
           <button type="button" className={`${tab === 'todo' ? 'primary-btn' : 'secondary-btn'} open-order`} onClick={() => openOrder(o)}>{tab !== 'todo' ? (sq ? 'Shiko' : 'View') : o.status === 'in_progress' ? (sq ? 'Vazhdo punën' : 'Continue job') : (sq ? 'Hap punën' : 'Open job')}</button>
         </article>; })}
         {tab === 'todo' && checks.map(i => { const points = i.inspection_results || []; return <article key={i.id} className="panel inspection-card">
-          <div className="vehicle-card-top"><span className={`status ${i.visit_waiting ? 'maintenance' : 'waiting'}`}>{i.visit_waiting ? (sq ? 'Në pritje të klientit' : 'Waiting for client') : sq ? 'Inspektim' : 'Inspection'}</span></div>
+          <div className="vehicle-card-top"><span className={`status ${i.visit_waiting || i.payment_waiting ? 'maintenance' : 'waiting'}`}>{i.visit_waiting ? (sq ? 'Në pritje të klientit' : 'Waiting for client') : i.payment_waiting ? (sq ? 'Në pritje të pagesës' : 'Waiting for payment') : sq ? 'Inspektim' : 'Inspection'}</span></div>
           <h2>{i.vehicles?.registration || '—'}</h2><p>{i.vehicles?.make} {i.vehicles?.model}</p>
           <p><b>{sq ? 'Raporti OBD dhe lista e kontrollit' : 'OBD report and checklist'}</b></p><small>{i.visit_at || i.visit_place ? [i.visit_at && dateText(new Date(i.visit_at), lang, 'dateTime'), i.visit_place].filter(Boolean).join(' · ') : dateText(new Date(i.started_at), lang)}</small>
           {bar(points.filter(p => p.result !== 'pending').length, points.length)}
-          <button type="button" className={`${i.visit_waiting ? 'secondary-btn' : 'primary-btn'} open-check`} onClick={() => onOpen({ kind: 'inspection', id: i.id })}>{i.visit_waiting ? (sq ? 'Shiko' : 'View') : sq ? 'Plotëso' : 'Fill in'}</button></article>; })}
+          <button type="button" className={`${i.visit_waiting || i.payment_waiting ? 'secondary-btn' : 'primary-btn'} open-check`} onClick={() => onOpen({ kind: 'inspection', id: i.id })}>{i.visit_waiting || i.payment_waiting ? (sq ? 'Shiko' : 'View') : sq ? 'Plotëso' : 'Fill in'}</button></article>; })}
       </div>
     </div>;
   }

@@ -7,7 +7,7 @@ type Staged = { id: string | number; status: string; stage?: string; stage_detai
 
 /** Red is only for cars with a problem, not for cars that are simply waiting. */
 export const stageTone = (stage?: string) => !stage ? '' : ['declined', 'unrepaired', 'codes'].includes(stage) ? 'attention'
-  : ['inspection', 'quote', 'client'].includes(stage) ? 'waiting' : ['repair', 'parts', 'visit', 'final_check'].includes(stage) ? 'maintenance' : stage === 'ready' ? 'ready' : 'operational';
+  : ['inspection', 'quote', 'client', 'payment'].includes(stage) ? 'waiting' : ['repair', 'parts', 'visit', 'final_check'].includes(stage) ? 'maintenance' : stage === 'ready' ? 'ready' : 'operational';
 
 /** Status of a car: what it is waiting for. */
 export function StageBadge({ vehicle }: { vehicle: Staged }) {
@@ -25,12 +25,13 @@ const steps = ['inspection', 'quote', 'client', 'repair', 'final_check', 'ready'
 export function StageTrack({ stage, early = false }: { stage: string; early?: boolean }) {
   const [lang] = useLang();
   // A pause for parts is an extra step: before the quote, or between the client's answer and the repair.
-  const road = stage === 'parts' || stage === 'visit' ? steps.toSpliced(early ? 1 : 3, 0, stage) : steps;
+  // A visit is paid before the inspection, a repair before it starts.
+  const road = stage === 'payment' ? steps.toSpliced(early ? 0 : 3, 0, stage) : stage === 'parts' || stage === 'visit' ? steps.toSpliced(early ? 1 : 3, 0, stage) : steps;
   const now = road.indexOf(stage === 'declined' ? 'client' : stage);
   if (now < 0) return null;
   return <ol className="stage-track">{road.map((step, n) => <li key={step} aria-current={n === now ? 'step' : undefined}
-    className={n < now ? 'done' : n > now ? '' : stage === 'declined' ? 'now stopped' : stage === 'parts' || stage === 'visit' ? 'now paused' : 'now'}>
-    <i>{n < now ? '✓' : step === 'parts' || step === 'visit' ? 'Ⅱ' : n + 1}</i>{stageText(n === now ? stage : step, lang)}</li>)}</ol>;
+    className={n < now ? 'done' : n > now ? '' : stage === 'declined' ? 'now stopped' : ['parts', 'visit', 'payment'].includes(stage) ? 'now paused' : 'now'}>
+    <i>{n < now ? '✓' : ['parts', 'visit', 'payment'].includes(step) ? 'Ⅱ' : n + 1}</i>{stageText(n === now ? stage : step, lang)}</li>)}</ol>;
 }
 
 /** Current stage, the reason, who acts next, and the admin's action if there is one. */
@@ -60,6 +61,6 @@ export function StagePanel({ vehicle, onChanged, onNext }: { vehicle: Staged; on
     {stage === 'ready' && <button className="primary-btn" disabled={busy} onClick={() => void run('hand_over_vehicle', sq ? 'Automjeti iu dorëzua klientit?' : 'Has the vehicle been handed over to the client?')}>{sq ? 'U dorëzua' : 'Handed over'}</button>}
     {(stage === 'codes' || stage === 'unrepaired') && <button className="secondary-btn" disabled={busy} onClick={() => void run('monitor_vehicle', sq ? 'Ta pranoj gjendjen dhe ta kthej automjetin në punë? Defektet mbeten në histori.' : 'Accept the condition and return the vehicle to service? The faults stay in its history.')}>{sq ? 'Prano dhe monitoro' : 'Accept and monitor'}</button>}
     {onNext && <button className={stage === 'ready' ? 'secondary-btn' : 'primary-btn'} onClick={onNext}>{sq ? 'Hap hapin e radhës' : 'Open the next step'}</button>}
-    <StageTrack stage={stage} early={vehicle.status === 'Attention'} />
+    <StageTrack stage={stage} early={vehicle.status === 'Attention' && !(stage === 'payment' && detail)} />
   </div>;
 }

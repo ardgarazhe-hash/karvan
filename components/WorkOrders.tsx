@@ -16,7 +16,7 @@ import { spotlight } from '@/lib/focus';
 import type { Target } from '@/lib/tasks';
 import { StageTrack, stageTone } from './VehicleStage';
 import type { Lang } from '@/lib/i18n';
-import { dateText, say, sayError, severityText, stageNext } from '@/lib/language';
+import { dateText, say, sayError, severityText, stageNext, stageText } from '@/lib/language';
 
 // Ready-made checklists for a new order: Albanian name, English name, points.
 const presets: [string, string, string[]][] = [
@@ -105,10 +105,10 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   const [planId, setPlanId] = useState('');
   const [showForm, setShowForm] = useState(false);
   // The client accepted, but the technician was not available: only the technician is missing.
-  const accepted = (o: Order) => o.status === 'open' && quoted(o) && !!o.client_confirmed_at && !['client', 'declined', 'quote'].includes(o.vehicles?.stage || '');
+  const accepted = (o: Order) => o.status === 'open' && quoted(o) && !!o.client_confirmed_at && !['client', 'declined', 'quote', 'payment'].includes(o.vehicles?.stage || '');
   const road = (o: Order) => o.status === 'completed' ? (o.handed_over_at || !o.ready_at ? '' : 'ready') : o.status === 'cancelled' ? ''
     : o.technician_submitted_at ? 'final_check'
-    : o.status === 'open' && ['client', 'declined'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
+    : o.status === 'open' && ['client', 'declined', 'payment'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
     : o.parts_waiting_since || o.parts_missing || o.status === 'waiting_parts' ? 'parts' : accepted(o) ? 'repair' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
     : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : 'repair';
   const group = (o: Order): Group => {
@@ -116,7 +116,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
     if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return 'you';
     if (['completed', 'cancelled'].includes(o.status)) return 'done';
     if (accepted(o) || (o.planned_service && o.status === 'approved' && o.appointment_state === 'change')) return 'you';
-    if (o.status === 'draft' || ['quote', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at && !(o.parts_missing && !o.parts_waiting_since))) return 'you';
+    if (o.status === 'draft' || ['quote', 'payment', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at && !(o.parts_missing && !o.parts_waiting_since))) return 'you';
     return ['client', 'parts', 'visit'].includes(r) ? 'waiting' : 'technician';
   };
   // Orders from an inspection, their follow-ups and planned services need a quote and the client's answer.
@@ -370,6 +370,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
 
   const statusLabel = (order: Order) => {
     if ((order.parts_waiting_since || order.parts_missing) && order.status !== 'waiting_parts') return sq ? 'Në pritje të pjesëve' : 'Waiting for parts';
+    if (road(order) === 'payment') return stageText('payment', lang);
     if (road(order) === 'visit') return sq ? 'Vizita e dytë' : 'Second visit';
     if (order.ready_at && !order.handed_over_at && order.vehicles?.stage === 'ready') return sq ? 'Gati për dorëzim' : 'Ready for pickup';
     if (order.technician_submitted_at && order.status === 'in_progress') return sq ? 'Kontrolli përfundimtar' : 'Final check';
@@ -398,7 +399,9 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
 
   const tabs: [Group, string][] = [['you', sq ? 'Radha juaj' : 'Your turn'], ['technician', sq ? 'Te tekniku' : 'With technician'], ['waiting', sq ? 'Në pritje' : 'Waiting'], ['done', sq ? 'Të mbyllura' : 'Closed']];
   // A search looks in every group.
-  const shown = orders.filter(o => query.trim() ? `${o.vehicles?.registration} ${say(o.title, lang)} ${o.technician_name || ''} ${o.order_number}`.toLowerCase().includes(query.trim().toLowerCase()) : group(o) === tab);
+  // The name is stored when the job is approved; before that it comes from the assigned technician.
+  const technicianOf = (o: Order) => o.technician_name || technicians.find(t => t.id === o.assigned_to)?.full_name || '';
+  const shown = orders.filter(o => query.trim() ? `${o.vehicles?.registration} ${say(o.title, lang)} ${technicianOf(o)} ${o.order_number}`.toLowerCase().includes(query.trim().toLowerCase()) : group(o) === tab);
 
   return (
     <div className="work-orders-admin inspections">
@@ -416,7 +419,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
         <div className="vehicle-card-top"><span className={`status ${stageTone(stage) || 'waiting'}`}>{group(order) === 'you' && order.status === 'cancelled' ? (sq ? 'Gati për dorëzim' : 'Ready for pickup') : statusLabel(order)}</span><small>{order.order_number}</small></div>
         <h2>{order.vehicles?.registration || '—'}</h2><p>{order.vehicles?.make} {order.vehicles?.model}</p>
         <p><b>{say(order.title, lang)}</b></p>
-        <small>{order.technician_name || (sq ? 'Pa teknik' : 'No technician')}{date && ` · ${dateText(new Date(date), lang, 'dateTime')}`}</small>
+        <small>{technicianOf(order) || (sq ? 'Pa teknik' : 'No technician')}{date && ` · ${dateText(new Date(date), lang, 'dateTime')}`}</small>
         {stage === 'parts' && <small className="late">{order.parts_note}{order.parts_missing ? `${order.parts_note ? ' · ' : ''}${sq ? 'Pjesët nuk janë në magazinë' : 'The parts are not in storage'}` : !order.second_visit_at && `${order.parts_note ? ' · ' : ''}${sq ? 'Pa datë vizite' : 'No visit date'}`}</small>}
         {group(order) === 'technician' && <span className="job-progress"><progress max={items.length || 1} value={items.filter(i => i.done).length} aria-label={sq ? 'Ecuria' : 'Progress'} /><small>{items.filter(i => i.done).length}/{items.length} {sq ? 'pika' : 'points'}</small></span>}
         <button type="button" className={`${tab === 'you' && !query ? 'primary-btn' : 'secondary-btn'} open-order`} onClick={() => void openOrder(order)}>{group(order) === 'you' ? (sq ? 'Hap hapin e radhës' : 'Open the next step') : (sq ? 'Shiko' : 'View')}</button>
@@ -518,7 +521,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
             <div className="panel-head order-head">
               <div>
                 <h2>{selected.vehicles?.registration || '—'} <small>{selected.vehicles?.make} {selected.vehicles?.model}</small></h2>
-                <p>{say(selected.title, lang)} · {selected.order_number} · {selected.technician_name || (sq ? 'Pa teknik' : 'No technician')}</p>
+                <p>{say(selected.title, lang)} · {selected.order_number} · {technicianOf(selected) || (sq ? 'Pa teknik' : 'No technician')}</p>
               </div>
               <button type="button" className="secondary-btn" onClick={() => setSelected(null)}>
                 {sq ? 'Mbyll' : 'Close'}
@@ -527,7 +530,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
 
             <div className="order-body">
               {quoted(selected) && !selected.planned_service && road(selected) ? <>
-                <StageTrack stage={road(selected)} early={selected.status === 'open'} />
+                <StageTrack stage={road(selected)} early={selected.status === 'open' && road(selected) !== 'payment'} />
                 <p className="next-step"><b>{sq ? 'Hapi i radhës' : 'Next step'}</b> {accepted(selected) ? (sq ? 'Klienti e pranoi ofertën. Caktoni një teknik aktiv që puna të nisë.' : 'The client accepted the quote. Assign an active technician so the job can start.') : stageNext(road(selected), lang)}</p>
               </> : <p><strong>{sq ? 'Statusi:' : 'Status:'}</strong> {statusLabel(selected)}</p>}
               {selected.ready_at && !selected.handed_over_at && selected.vehicles?.stage === 'ready' &&
@@ -572,7 +575,8 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
               )}
               {quoted(selected) ? <>
                 <Evaluation findings={selected.evaluation} />
-                <QuoteEditor key={selected.id} order={selected} onChanged={() => { setSelected(null); setMessage(sq ? 'Oferta u pranua. Puna iu dërgua teknikut.' : 'Quote accepted. The job was sent to the technician.'); void load(); }} onAdded={() => void refreshSelected()} onParts={() => onOpen({ kind: 'stock', id: selected.id, focus: 'requests' })} />
+                {road(selected) === 'payment' && <div className="parts-first"><span>{sq ? 'Klienti e pranoi ofertën. Puna i shkon teknikut sapo të paguhet, ose kur ta lejoni pa pagesë.' : 'The client accepted the quote. The job goes to the technician once it is paid, or when you let it go ahead.'}</span><button type="button" className="secondary-btn" onClick={() => onOpen({ kind: 'payments', id: selected.id })}>{sq ? 'Regjistro pagesën' : 'Record payment'}</button></div>}
+                <QuoteEditor key={selected.id} order={selected} onChanged={held => { setSelected(null); setMessage(held ? (sq ? 'Oferta u pranua. Puna i shkon teknikut sapo të regjistroni pagesën.' : 'Quote accepted. The job goes to the technician as soon as you record the payment.') : sq ? 'Oferta u pranua. Puna iu dërgua teknikut.' : 'Quote accepted. The job was sent to the technician.'); void load(); }} onAdded={() => void refreshSelected()} onParts={() => onOpen({ kind: 'stock', id: selected.id, focus: 'requests' })} />
               </> : <OrderExtras key={selected.id} orderId={selected.id} />}
               {!selected.technician_submitted_at && <>
                 <JobFiles key={`files-${selected.id}`} order={selected} inspectionId={selected.source_inspection_id} editable={false} />

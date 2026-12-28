@@ -9,6 +9,8 @@ import { dateText, numberLocale, say, sayError, statusText, useLang } from '@/li
 import type { Target } from '@/lib/tasks';
 import { Plate } from './CarLook';
 import SentList, { phaseTitle } from './SentList';
+import ClientAccess from './ClientAccess';
+import Payments from './Payments';
 import VisitQuote from './VisitQuote';
 import { StageBadge } from './VehicleStage';
 
@@ -128,7 +130,7 @@ function Profile({ customer: c, cars, onSelect, onOpen, onEdit, onDeleted, onCha
     for (const x of phases) {
       const plan = x.kind === 'plan', base = { plate: x.plate }, amount = `${x.number ? `${x.number} · ` : ''}${money(x.total)}`;
       // Prices agreed by phone without a message were never sent.
-      if (!(plan && x.byPhone && !x.openedAt)) out.push({ ...base, key: `${x.id}s`, at: x.sentAt, title: plan ? (sq ? 'U dërgua plani i mirëmbajtjes' : 'Maintenance plan sent') : (sq ? 'U dërgua oferta' : 'Quote sent'), text: `${plan ? '' : `${phaseTitle(x.kind, sq)} · `}${amount}` });
+      if (!(x.byPhone && !x.openedAt && (plan || x.sentAt === x.answeredAt))) out.push({ ...base, key: `${x.id}s`, at: x.sentAt, title: plan ? (sq ? 'U dërgua plani i mirëmbajtjes' : 'Maintenance plan sent') : (sq ? 'U dërgua oferta' : 'Quote sent'), text: `${plan ? '' : `${phaseTitle(x.kind, sq)} · `}${amount}` });
       for (const v of x.versions) out.push({ ...base, key: `${x.id}${v.at}`, at: v.at, title: plan ? (sq ? 'U dërgua plani i mirëmbajtjes' : 'Maintenance plan sent') : (sq ? 'U dërgua oferta (version i mëparshëm)' : 'Quote sent (earlier version)'), text: money(v.total) });
       if (x.openedAt) out.push({ ...base, key: `${x.id}o`, at: x.openedAt, title: plan ? (sq ? 'Klienti hapi planin' : 'The client opened the plan') : (sq ? 'Klienti hapi ofertën' : 'The client opened the quote') });
       if (x.answeredAt && x.state === 'declined') out.push({ ...base, key: `${x.id}a`, at: x.answeredAt, tone: 'attention', title: plan ? (sq ? 'Plani u refuzua' : 'Plan declined') : (sq ? 'Oferta u refuzua' : 'Quote declined'), text: [x.clientName, x.note].filter(Boolean).join(' · ') });
@@ -190,9 +192,11 @@ function Profile({ customer: c, cars, onSelect, onOpen, onEdit, onDeleted, onCha
       <div className="panel overview-card"><div className="panel-head"><h2>{sq ? 'Automjetet' : 'Vehicles'}</h2></div>
         {!cars.length && <p className="muted">{sq ? 'Asnjë automjet.' : 'No vehicles.'}</p>}
         <div className="customer-cars">{cars.map(v => <button type="button" key={v.id} onClick={() => onOpen({ kind: 'vehicle', id: String(v.id) })}><Plate value={v.plate} /><span>{v.make} {v.model}<small>{v.km.toLocaleString(numberLocale(lang))} km</small></span><StageBadge vehicle={v} /></button>)}</div></div>
+      <ClientAccess customer={c.id} email={c.email} />
     </div>
     {data && <>
       <section className="customer-section"><div className="section-head"><h2>{sq ? 'Ofertat e dërguara' : 'Quotes sent'}</h2>{cars.length > 0 && <button type="button" className="secondary-btn" onClick={() => setVisit(true)}><Plus size={16} />{sq ? 'Ofertë e re' : 'New quote'}</button>}</div>{data.sent.length ? <SentList rows={data.sent} onOpen={onOpen} onChanged={() => void load()} /> : <p className="panel empty">{sq ? 'Ende nuk është dërguar asnjë ofertë.' : 'No quote has been sent yet.'}</p>}</section>
+      <section className="customer-section"><h2>{sq ? 'Pagesat' : 'Payments'}</h2><Payments customer={c.id} onOpen={onOpen} onChanged={() => { void load(); onChanged(); }} /></section>
       <section className="customer-section"><h2>{sq ? 'Urdhrat e punës' : 'Work orders'}</h2>{!data.orders.length && <p className="panel empty">{sq ? 'Asnjë urdhër pune.' : 'No work orders.'}</p>}
         <div className="technician-jobs customer-orders">{data.orders.map(o => <button type="button" key={o.id} onClick={() => onOpen({ kind: 'order', id: o.id })}><span><b>{o.vehicles?.registration || '—'}</b><small>{dateText(new Date(o.created_at), lang)}</small></span><span>{say(o.title, lang)}<small>{o.order_number}{o.cancel_reason && ` · ${o.cancel_reason}`}</small></span><strong>{money(cost(o))}</strong><em className={`status ${o.status === 'completed' ? 'ready' : o.status === 'cancelled' ? 'attention' : 'waiting'}`}>{statusText(o.status, lang)}</em></button>)}</div></section>
       <section className="customer-section"><h2>{sq ? 'Historia dhe ndërveprimet' : 'History and interactions'}</h2>

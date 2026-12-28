@@ -29,7 +29,7 @@ export function Evaluation({ findings }: { findings: Finding[] | null | undefine
 }
 
 /** Prices, the message with the private link and the client's answer. Accepted lines are locked; more work is a new phase. Admin only. */
-export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { id: string; status: string; vehicle_id: string; client_confirmed_at?: string | null }; onChanged: () => void; onAdded: () => void; onParts: () => void }) {
+export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { id: string; status: string; vehicle_id: string; client_confirmed_at?: string | null }; onChanged: (held: boolean) => void; onAdded: () => void; onParts: () => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [lines, setLines] = useState<Line[]>([]);
@@ -49,7 +49,7 @@ export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { i
     const [a, b, c, d, e] = await Promise.all([
       supabase!.from('work_order_items').select('id,item_type,description,description_en,quantity,unit_price').eq('work_order_id', order.id).order('item_type', { ascending: false }).order('description'),
       supabase!.from('quotes').select('id,status,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'replaced').order('created_at', { ascending: false }).limit(1),
-      supabase!.from('quote_additions').select('id,status,reason,items,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'withdrawn').order('number'),
+      supabase!.from('quote_additions').select('id,status,reason,items,total,client_name,client_note,expires_at,responded_at,added_at').eq('work_order_id', order.id).neq('status', 'withdrawn').order('number'),
       supabase!.from('job_parts').select('id,description,quantity,confirmed_at,approved_at,client_state,available_on').eq('work_order_id', order.id).order('created_at').order('id'),
       supabase!.from('job_part_prices').select('job_part_id,price').eq('work_order_id', order.id),
     ]);
@@ -93,9 +93,9 @@ export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { i
   const byPhone = () => act(async () => {
     if (!confirm(sq ? 'Klienti e ka pranuar ofertën me telefon ose mesazh?' : 'Has the client accepted the quote by phone or message?')) return '';
     await store();
-    const r = await supabase!.from('work_orders').update({ client_confirmed_at: new Date().toISOString(), status: 'approved' }).eq('id', order.id).eq('status', 'open').select('id');
+    const r = await supabase!.from('work_orders').update({ client_confirmed_at: new Date().toISOString(), status: 'approved' }).eq('id', order.id).eq('status', 'open').select('id,status');
     if (r.error) throw r.error;
-    onChanged(); return '';
+    onChanged(r.data?.[0]?.status === 'open'); return ''; // it stays open until it is paid
   });
 
   const asked = open ? parts.filter(p => !p.confirmed_at).length : 0, day = open ? partsDay(parts) : '';

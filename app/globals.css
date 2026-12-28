@@ -1961,3 +1961,15 @@ body:has(.dual-orbit-stage) .toast{bottom:104px}
 .request-fields label{display:grid;gap:6px;min-width:0;font-size:14px}.request-fields select,.request-fields input{width:100%;min-width:0}
 .parts-first{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:12px 14px;border:1px solid #7a5c33;border-radius:10px;background:#2b241a}.parts-first span{flex:1 1 240px}
 @media(max-width:900px){.request-fields{grid-template-columns:1fr 1fr}.request-fields label:first-child{grid-column:1/-1}}
+
+/* Payments and the client's own space */
+.pay-owed{margin:0 0 14px;font-size:18px}.pay-owed b{color:#e6bd8e;font-size:22px}
+.charge-list{display:grid;gap:12px}.charge-list .phase h3,.charge-list .phase h3 .text-btn{font-size:17px}.charge-list .phase h3 .text-btn{display:inline;min-height:0;padding:0}.charge-list time{color:#b3b5b8;font-size:15px}
+.charge-sums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}.charge-sums dt{font-size:14px;color:#b3b5b8}.charge-sums dd{margin:2px 0 0;font-size:17px}
+.pay-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}.pay-form label{display:grid;gap:6px;font-size:14px}.pay-form .parts-actions{grid-column:1/-1}
+.pay-form input,.pay-form select,.access-form input,.client-space select{min-width:0;min-height:46px;padding:10px 12px;border:1px solid #4d4d4f;border-radius:8px;background:#141414;color:#f1efea;font:inherit;font-size:16px}
+.client-access{grid-column:1/-1}.access-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:10px 0;border-bottom:1px solid #333336}.access-row b{overflow-wrap:anywhere}.access-row small{display:block;color:#b3b5b8;font-size:14px}
+.access-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:12px}
+.client-space{min-height:100vh;padding:20px}.client-space-in{width:min(860px,100%);margin:0 auto;display:grid;gap:14px;align-content:start}.client-space-in>*{min-width:0;margin-bottom:0}.client-space-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.client-space .segments{display:flex;flex-wrap:wrap}.client-item{display:grid;gap:12px;padding:16px}.client-item summary{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;cursor:pointer;font-size:16px}.client-item summary span{flex:1;min-width:0}.client-item summary small{display:block;color:#b3b5b8;font-size:14px}.client-item .phase,.client-item>p{margin-top:12px}
+@media(max-width:700px){.pay-form{grid-template-columns:1fr 1fr}.access-form{grid-template-columns:1fr}.client-space{padding:14px 12px}.client-space .segments button{flex:1 1 40%;padding:8px 6px}.client-space .client-quote-head{flex-wrap:wrap;gap:10px}.phase-head{flex-wrap:wrap}}

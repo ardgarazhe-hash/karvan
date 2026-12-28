@@ -164,7 +164,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
 
   // The technician has to be at the vehicle: nothing can be filled in before its code is scanned.
   // It belongs to a visit the client has not accepted yet. The database refuses it too.
-  const held = !!open && open.status !== 'closed' && !!open.visit_waiting;
+  const held = !!open && open.status !== 'closed' && (!!open.visit_waiting || !!open.payment_waiting), unpaid = held && !open.visit_waiting;
   const unscanned = !!open && open.status !== 'closed' && open.scanned_at === null;
   const confirmScan = async (code: string) => {
     setScan(false);
@@ -183,8 +183,8 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
     if (admin || !unscanned) return;
     const id = open.id;
     const timer = setInterval(async () => {
-      const { data } = await db.from('inspections').select('id,scanned_at,scan_method,visit_waiting,visit_at,visit_place').eq('id', id).maybeSingle();
-      if (data) setOpen((o: any) => o?.id === id && (o.scanned_at !== data.scanned_at || o.visit_waiting !== data.visit_waiting) ? { ...o, ...data } : o);
+      const { data } = await db.from('inspections').select('id,scanned_at,scan_method,visit_waiting,payment_waiting,visit_at,visit_place').eq('id', id).maybeSingle();
+      if (data) setOpen((o: any) => o?.id === id && (o.scanned_at !== data.scanned_at || o.visit_waiting !== data.visit_waiting || o.payment_waiting !== data.payment_waiting) ? { ...o, ...data } : o);
     }, 5000);
     return () => clearInterval(timer);
   }, [admin, unscanned, open?.id, db]);
@@ -201,7 +201,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
   const groups = [...new Set(points.map(p => p.category))].map(category => ({ category, rows: points.filter(p => p.category === category) }));
   const shown = list.filter(i => (i.status === 'closed') === closed);
   const day = (x: string) => dateText(new Date(x), lang);
-  const state = (i: any) => i.status === 'closed' ? ['ready', L('Mbyllur', 'Closed')] : i.visit_waiting ? ['maintenance', L('Në pritje të klientit', 'Waiting for client')] : i.performed_by ? ['waiting', L('Te tekniku', 'With technician')] : ['attention', L('Pa teknik', 'No technician')];
+  const state = (i: any) => i.status === 'closed' ? ['ready', L('Mbyllur', 'Closed')] : i.visit_waiting ? ['maintenance', L('Në pritje të klientit', 'Waiting for client')] : i.payment_waiting ? ['maintenance', L('Në pritje të pagesës', 'Waiting for payment')] : i.performed_by ? ['waiting', L('Te tekniku', 'With technician')] : ['attention', L('Pa teknik', 'No technician')];
   const visit = (i: any) => i.status !== 'closed' && [i.visit_at && dateText(new Date(i.visit_at), lang, 'dateTime'), i.visit_place].filter(Boolean).join(' · ');
   const message = msg && <p role="status" className="notice">{sayError(msg, lang)}<button type="button" aria-label={L('Mbyll', 'Close')} onClick={() => setMsg('')}><X size={16} /></button></p>;
 
@@ -220,7 +220,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
       {visit(i) && <p>{L('Vizita', 'Visit')}: <b>{visit(i)}</b></p>}
       {admin && i.status !== 'closed' ? pick(i.performed_by || '', async v => { if (v && await save('inspections', i.id, { performed_by: v })) { await load(); onChanged?.(); } }, L('Tekniku', 'Technician'), techRows)
         : i.odometer != null && <p>{Number(i.odometer).toLocaleString(numberLocale(lang))} km</p>}
-      <button type="button" className={`${admin || i.status === 'closed' || i.visit_waiting ? 'secondary-btn' : 'primary-btn'} open-inspection`} onClick={() => void show(i)}>{admin || i.status === 'closed' || i.visit_waiting ? L('Shiko', 'View') : L('Plotëso', 'Fill in')}</button>
+      <button type="button" className={`${admin || i.status === 'closed' || i.visit_waiting || i.payment_waiting ? 'secondary-btn' : 'primary-btn'} open-inspection`} onClick={() => void show(i)}>{admin || i.status === 'closed' || i.visit_waiting || i.payment_waiting ? L('Shiko', 'View') : L('Plotëso', 'Fill in')}</button>
     </article>; })}</div>
     {adding && <div className="modal-backdrop" onClick={() => setAdding(false)}><div className="modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
       <div className="modal-head"><h2>{L('Inspektim i ri', 'New inspection')}</h2><button type="button" className="icon-btn" aria-label={L('Mbyll', 'Close')} onClick={() => setAdding(false)}><X /></button></div>
@@ -244,11 +244,11 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
     {message}
     {driver.length > 0 && <section className="panel driver-reports"><h2>{L('Çfarë raportoi shoferi', 'What the driver reported')}</h2><ReportList rows={driver} /></section>}
     {visit(open) && <p className="scan-state">{L('Vizita', 'Visit')}: <b>{visit(open)}</b></p>}
-    {admin && held && <p className="scan-state">{L('Inspektimi hapet kur klienti të pranojë vizitën. Shihni te Ofertat.', 'The inspection opens when the client accepts the visit. See Quotes.')}</p>}
+    {admin && held && <p className="scan-state">{unpaid ? L('Inspektimi hapet kur të paguhet vizita. Shihni te Pagesat.', 'The inspection opens when the visit is paid. See Payments.') : L('Inspektimi hapet kur klienti të pranojë vizitën. Shihni te Ofertat.', 'The inspection opens when the client accepts the visit. See Quotes.')}</p>}
     {admin && unscanned && !held && <section className="scan-state"><span>{L('Tekniku nuk e ka skanuar ende automjetin.', 'The technician has not scanned the vehicle yet.')}</span><button type="button" className="text-btn" onClick={() => void allow()}>{L('Lejo pa skanim', 'Allow without a scan')}</button></section>}
     {admin && open.scanned_at && <p className="scan-state">{open.scan_method === 'admin' ? L('Lejuar pa skanim', 'Allowed without a scan') : L('Automjeti u skanua', 'Vehicle scanned')}: {dateText(new Date(open.scanned_at), lang, 'dateTime')}</p>}
-    {!admin && held ? <section className="panel scan-gate visit-gate"><h2>{L('Në pritje të klientit', 'Waiting for the client')}</h2>
-      <p>{L('Klienti ende nuk e ka pranuar vizitën. Inspektimi hapet vetë sapo ta pranojë.', 'The client has not accepted the visit yet. The inspection opens by itself once they do.')}</p></section>
+    {!admin && held ? <section className="panel scan-gate visit-gate"><h2>{unpaid ? L('Në pritje të pagesës', 'Waiting for payment') : L('Në pritje të klientit', 'Waiting for the client')}</h2>
+      <p>{unpaid ? L('Klienti e pranoi vizitën. Inspektimi hapet vetë sapo të regjistrohet pagesa.', 'The client accepted the visit. The inspection opens by itself once the payment is recorded.') : L('Klienti ende nuk e ka pranuar vizitën. Inspektimi hapet vetë sapo ta pranojë.', 'The client has not accepted the visit yet. The inspection opens by itself once they do.')}</p></section>
     : !admin && unscanned ? <section className="panel scan-gate"><ScanLine size={44} />
       <h2>{L('Skanoni automjetin për të filluar', 'Scan the vehicle to start')}</h2>
       <p>{L('Skanoni kodin KARVAN ose barkodin e VIN-it në automjet. Mund ta skanoni edhe me kamerën e telefonit.', 'Scan the KARVAN code or the VIN barcode on the vehicle. You can also use your phone’s camera app.')}</p>

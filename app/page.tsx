@@ -1,7 +1,7 @@
 'use client';
 import { VehicleArchive } from '@/components/Extras';
 import { useMemo, useState, useEffect } from 'react';
-import { Activity, AlertTriangle, BookOpen, ArrowDownRight, ArrowUpRight, Archive, CheckCircle2, ClipboardList, FileText, Gauge, LayoutDashboard, Package, Pencil, Plus, RotateCcw, Search, Settings, Truck, Users, Wrench, X, HardHat, Receipt, ScanLine, Send } from 'lucide-react';
+import { Activity, AlertTriangle, BookOpen, ArrowDownRight, ArrowUpRight, Archive, CheckCircle2, ClipboardList, FileText, Gauge, LayoutDashboard, Package, Pencil, Plus, RotateCcw, Search, Settings, Truck, Users, Wrench, X, HardHat, Receipt, ScanLine, Send, Wallet } from 'lucide-react';
 import { copy, Lang } from '@/lib/i18n';
 import { dateText, numberLocale, roleText, say, sayError, statusText, usageText, useLang, fuels, fuelText, visitText } from '@/lib/language';
 import { supabase } from '@/lib/supabase';
@@ -21,6 +21,7 @@ import CircularCommandCenter from '@/components/CircularCommandCenter';
 import Technicians from '@/components/Technicians';
 import Stock from '@/components/Stock';
 import Quotes from '@/components/Quotes';
+import Payments from '@/components/Payments';
 import VisitQuote from '@/components/VisitQuote';
 import UsagePlan from '@/components/UsagePlan';
 import Customers from '@/components/Customers';
@@ -38,7 +39,7 @@ const navGroups = [
  {label:"control",items:[{key:"dashboard",icon:LayoutDashboard}]},
  {label:"fleet",items:[{key:"vehicles",icon:Truck}]},
  {label:"service",items:[{key:"maintenance",icon:Wrench},{key:"workOrders",icon:ClipboardList},{key:"stock",icon:Package},{key:"diagnostics",icon:Activity},{key:"inspections",icon:CheckCircle2},{key:"guides",icon:BookOpen}]},
- {label:"clients",items:[{key:"quotes",icon:Send},{key:"customers",icon:Users}]},
+ {label:"clients",items:[{key:"quotes",icon:Send},{key:"payments",icon:Wallet},{key:"customers",icon:Users}]},
  {label:"management",items:[{key:"technicians",icon:HardHat},{key:"parts",icon:Receipt},{key:"reports",icon:FileText},{key:"settings",icon:Settings}]}
 ] as const;
 export default function Home(){
@@ -58,7 +59,9 @@ export default function Home(){
    }
    const {data:profile,error}=await supabase.from('profiles')
     .select('role,full_name,active')
-    .eq('id',user.id).single();
+    .eq('id',user.id).maybeSingle();
+   // Clients have no profile: they have a space of their own.
+   if(!error&&!profile){const c=await supabase.rpc('is_client');if(c.data){window.location.replace('/client');return;}}
 
    if(!alive)return;
    if(error || !profile || !profile.active){
@@ -145,6 +148,7 @@ export default function Home(){
   }
   if(to.kind==='plans'){setMaintenanceView('plans');setTarget({...to});setSection('maintenance');return;}
   if(to.kind==='quotes'){setTarget({...to});setSection('quotes');return;}
+  if(to.kind==='payments'){setTarget({...to});setSection('payments');return;}
   if(to.kind==='stock'){setTarget({...to});setSection('stock');return;}
   if(to.kind==='assign')setMode(false);
   setTarget({...to});
@@ -246,6 +250,7 @@ export default function Home(){
     </>}
     {role!=='technician'&&section==='stock'&&<Stock onOpen={openTarget} {...jobProps}/>}
     {role!=='technician'&&section==='quotes'&&<Quotes onOpen={openTarget} onCustomer={openCustomer} {...jobProps}/>}
+    {role!=='technician'&&section==='payments'&&<Payments onOpen={openTarget} onCustomer={openCustomer} {...jobProps}/>}
     {role!=='technician'&&section==='customers'&&<Customers vehicles={vehicles} openId={customerId} onSelect={openCustomer} onOpen={openTarget} onChanged={()=>void reloadVehicles()}/>}
     {role!=='technician'&&section==='technicians'&&<Technicians onOpen={openTarget}/>}
     {section==='vehicles'&&<>{selectedVehicle?<><VehicleOverview vehicle={selectedVehicle} lang={lang} onChanged={()=>{void reloadVehicles();void refreshTasks()}} onNext={(()=>{const next=nextTask(selectedVehicle.id);return next&&next.target.kind!=='vehicle'?()=>openTarget(next.target):undefined})()} onBack={()=>setSelectedVehicle(null)} onEdit={()=>startEdit(selectedVehicle)} onMaintenance={()=>{setMaintenanceView("plans");setSection("maintenance")}} onDiagnostics={()=>setSection("diagnostics")} onPlan={()=>openTarget({kind:'plans',id:String(selectedVehicle.id)})} onCustomer={selectedVehicle.customerId?()=>openCustomer(selectedVehicle.customerId!):undefined}/><VehicleArchive key={String(selectedVehicle.id)} vehicleId={String(selectedVehicle.id)}/></>:<><div className="page-heading"><div><div className="eyebrow">{lang==="sq"?"REGJISTRI I FLOTËS":"FLEET DATABASE"}</div><h1>{t.vehicles}</h1><p>{lang==='sq'?'Regjistri qendror i automjeteve dhe të dhënave teknike.':'Central register of vehicles and technical data.'}</p></div><button className="primary-btn" onClick={()=>setShowAdd(true)}><Plus size={17}/>{t.addVehicle}</button></div><div className="panel table-panel vehicle-panel"><div className="list-toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/></div><button className="secondary-btn" onClick={()=>setShowArchived(!showArchived)}>{showArchived?(lang==="sq"?"Shfaq aktivët":"Show active"):(lang==="sq"?"Arkivi":"Archive")}</button><span className="muted">{filtered.length} {lang==='sq'?'automjete':'vehicles'}</span></div><VehicleCards vehicles={filtered} t={t} lang={lang} onOpen={setSelectedVehicle} onEdit={startEdit} onArchive={archiveVehicle} onRestore={restoreVehicle}/></div></>}</>}
@@ -254,7 +259,7 @@ export default function Home(){
     {role==='technician'&&section==='scan'&&<VehicleFile key={scannedId} vehicleId={scannedId} onVehicle={setScannedId} onOpen={openTarget}/>}
     {role==='technician'&&section==='workOrders'&&<TechnicianWorkOrders lang={lang} name={profileName} onOpen={openTarget} {...jobProps}/>}
     {role!=='technician'&&section==='workOrders'&&<WorkOrders lang={lang} vehicles={vehicles} onOpen={openTarget} {...jobProps}/>}
-    {role!=='technician'&&section!=='dashboard'&&section!=='vehicles'&&section!=='technicians'&&section!=='quotes'&&section!=='customers'&&section!=='stock'&&section!=='inspections'&&section!=='guides'&&section!=='workOrders'&&<><div className="page-heading"><h1>{title(section)}</h1></div><Module key={`${section}-${maintenanceView}`} section={section} lang={lang} vehicles={vehicles} initialTab={maintenanceView} onOpen={openTarget} {...jobProps}/></>}
+    {role!=='technician'&&section!=='dashboard'&&section!=='vehicles'&&section!=='technicians'&&section!=='quotes'&&section!=='payments'&&section!=='customers'&&section!=='stock'&&section!=='inspections'&&section!=='guides'&&section!=='workOrders'&&<><div className="page-heading"><h1>{title(section)}</h1></div><Module key={`${section}-${maintenanceView}`} section={section} lang={lang} vehicles={vehicles} initialTab={maintenanceView} onOpen={openTarget} {...jobProps}/></>}
    </div>
    <footer><span>© 2026 KARVAN Fleet Control</span><span><i className="online-dot"/> {lang==='sq'?'Sistemi aktiv':'System active'} · v1.0.0</span></footer>
   </section>

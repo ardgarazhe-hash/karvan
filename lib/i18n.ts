@@ -4,7 +4,7 @@ export const copy = {
   en: {
     dashboard:'Dashboard', vehicles:'Vehicles', technicians:'Technicians',
     maintenance:'Maintenance', workOrders:'Work orders',
-    diagnostics:'Diagnostics', customers:'Customers', quotes:'Quotes',
+    diagnostics:'Diagnostics', customers:'Customers', quotes:'Quotes', payments:'Payments',
     parts:'Expenses', stock:'Parts', scan:'Scan', reports:'Reports', settings:'Settings',
     fleetOverview:'Fleet overview', totalVehicles:'Total vehicles',
     operational:'Operational', dueMaintenance:'Maintenance due',
@@ -27,7 +27,7 @@ export const copy = {
   sq: {
     dashboard:'Paneli kryesor', vehicles:'Automjetet', technicians:'Teknik\u00ebt',
     maintenance:'Mir\u00ebmbajtja', workOrders:'Urdhra pune',
-    diagnostics:'Diagnostikimi', customers:'Klient\u00ebt', quotes:'Ofertat',
+    diagnostics:'Diagnostikimi', customers:'Klient\u00ebt', quotes:'Ofertat', payments:'Pagesat',
     parts:'Shpenzimet', stock:'Pjes\u00ebt', scan:'Skano', reports:'Raportet',
     settings:'Cil\u00ebsimet', fleetOverview:'P\u00ebrmbledhja e flot\u00ebs',
     totalVehicles:'Automjete gjithsej', operational:'N\u00eb pun\u00eb',
