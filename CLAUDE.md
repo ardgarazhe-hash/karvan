@@ -140,6 +140,9 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/Ticker.tsx`, `lib/updates.ts` | The ribbon under the track: main numbers and the events of the last 7 days |
 | `components/Screensaver.tsx` | Shows the track after a time without activity (admins only, time in Settings), or full screen for a screen on the wall |
 | `components/ThemeButton.tsx`, `lib/theme.ts`, `lib/theme-script.ts` | Day and night colours: automatic (day from 7 to 19), or chosen |
+| `lib/report.ts`, `components/ErrorWatch.tsx`, `components/AppErrors.tsx` | Faults of the app itself: found on every page, listed in Settings and announced to the admin |
+| `components/ErrorPage.tsx`, `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` | Shown when a page breaks or does not exist |
+| `components/Backup.tsx`, `lib/zip.ts`, `scripts/restore.mjs` | Complete copy of the data as a ZIP file, and putting it back |
 | `scripts/day-theme.mjs`, `app/day.css` | Writes the day colours from `globals.css`. Never edit `day.css` |
 | `public/scene/` | Pictures of the circuit, the vans and the login page |
 | `components/LanguageSelect.tsx` | Language dropdown: Shqip / English |
@@ -248,8 +251,8 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Vehicles have two links to `customers`: use `customers!vehicles_customer_id_fkey(name)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
 - Load lists that keep growing with `allRows` and `counted`, ordered by a unique column last. A plain `select` stops at 1000 rows without an error.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql`, `030_wait_for_parts.sql`, `031_payments.sql`, `032_client_space.sql` `033_technician_hand_over.sql` and `034_grouped_visits.sql` must be run in Supabase before this version of the app is used.
-- Signed-out visitors may only call `get_quote`, `respond_quote`, `respond_visit`, `respond_quote_addition`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), `get_invite`, `link_opened`, and with the client's plan link `get_service_plan`, `get_plan_timeline`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql`, `030_wait_for_parts.sql`, `031_payments.sql`, `032_client_space.sql`, `033_technician_hand_over.sql`, `034_grouped_visits.sql` and `035_errors_and_backup.sql` must be run in Supabase before this version of the app is used.
+- Signed-out visitors may only call `get_quote`, `respond_quote`, `respond_visit`, `respond_quote_addition`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), `get_invite`, `link_opened`, `report_app_error`, and with the client's plan link `get_service_plan`, `get_plan_timeline`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 
 - `supabase/reset_records.sql` is not a migration. One run deletes all vehicles, inspections, maintenance, work orders and their records.
@@ -259,6 +262,18 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Stock changes only through `receive_part`, `count_stock` and closing a job; each change is a row in `stock_movements`. Never write `parts.quantity` directly.
 - `job_parts` is separate from the quote lines (`work_order_items`), so stock work never changes a quote. Technicians never see purchase prices.
 - Part numbers are compared with `part_key()` / `partKey()`: spaces, dots and dashes don't matter.
+
+### App faults
+
+- `report_app_error` keeps one open row in `app_errors` for each different fault, and at most 20 new ones per hour. A rule that refuses something (`raise exception`) is not a fault and is not reported; a missing table or function, a wrong query, missing permission or a broken page is.
+- Never put private links, names or email addresses in a report. If the database itself cannot be reached, nothing can be reported.
+
+### Backup and restore
+
+- `backup_data()` returns every table that has `organization_id`, as it is at one moment. A new table without that column must be added to it, and to `own` in `scripts/restore.mjs`.
+- To restore: unpack the ZIP and run `node scripts/restore.mjs <folder>`. It writes `restore.sql` there; run that in Supabase. It adds only missing records. With `--replace` the organization becomes exactly as in the copy, and everything newer is lost.
+- Upload the contents of `files/` to the `inspection-reports` bucket with the same folders. Login accounts are not restored: `accounts` in `data.json` lists their ids and emails.
+- A copy holds real client data: never commit one.
 
 ## 7. Security and git
 

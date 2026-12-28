@@ -34,6 +34,7 @@ const steps: Record<string, [sq: string, en: string]> = {
   ready_wait: ['Në pritje që tekniku të konfirmojë dorëzimin', 'Waiting for the technician to confirm the hand-over'],
   codes: ['Vendosni për kodet e mbetura', 'Decide about the remaining codes'],
   unrepaired: ['Riparimi nuk u krye: vendosni si të vazhdohet', 'Repair not done: decide what to do'],
+  app_error: ['Diçka në aplikacion nuk funksionoi: shikoni hollësitë', 'Something in the app did not work: see the details'],
   driver_report: ['Shoferi raportoi një problem', 'The driver reported a problem'],
   driver_stop: ['Shoferi raportoi: nuk është i sigurt për udhëtim', 'The driver reported: not safe to drive'],
   plan_review: ['Kontrolloni planin e ri të mirëmbajtjes', 'Review the new maintenance plan'],

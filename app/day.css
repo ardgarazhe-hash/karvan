@@ -321,4 +321,6 @@ html.day .parts-first{border:1px solid #d8b88d;background:#f1ece4}html.day .pay-
 html.day .pay-form input,html.day .pay-form select,html.day .access-form input,html.day .client-space select{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .access-row{border-bottom:1px solid #dfdbd3}html.day .access-row small{color:#515458}html.day .client-item summary small{color:#515458}html.day .visit-saving b{color:#7a5224}html.day .visit-timeline>li{border-left:2px solid #c3b4a2}html.day .visit-timeline>li::before{background:#cf9f68}html.day .visit-day span{color:var(--muted)}html.day .visit-day strong{color:#805019}html.day .visit-work li{border:1px solid #dfdbd3;background:#fefefe}html.day .visit-work small{color:var(--muted)}
 html.day .lapping{border:0;background:none}
 html.day .theme-button{border:1px solid #c7c0b2;background:#f8f7f5;color:#31302d}html.day .theme-button:hover{border-color:#cf9f68}
+html.day .setting-note{color:var(--muted)}html.day .app-errors li{border:1px solid var(--line)}html.day .app-errors li span{color:var(--muted)}
+html.day .error-page{background:var(--bg)}
 

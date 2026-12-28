@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { useRecords } from '@/lib/db';
 import MaintenancePlans from './MaintenancePlans';
 import Staff from './Staff';
+import Backup from './Backup';
+import AppErrors from './AppErrors';
 import { ScreensaverSetting } from './Screensaver';
 import { ThemeSetting } from './ThemeButton';
 import type { Target } from '@/lib/tasks';
@@ -38,14 +40,8 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
   const [query, setQuery] = useState('');
   const [maintenanceTab, setMaintenanceTab] = useState<'history' | 'plans'>(initialTab);
 
-  if (section === 'settings') return <><ThemeSetting /><ScreensaverSetting /><div className="module-card"><h2>{sq ? 'Të dhënat' : 'Your data'}</h2>
-    <p>{sq ? 'Regjistrimet ruhen në databazë. Këtu mund të shkarkoni një kopje.' : 'Records are saved in your database. You can download a copy here.'}</p>
-    <button className="primary-btn" onClick={() => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify({ vehicles, records: data }, null, 2)], { type: 'application/json' }));
-      a.download = 'karvan-backup.json'; a.click();
-    }}>{sq ? 'Shkarko kopjen' : 'Download backup'}</button>
-    {supabase && <button className="secondary-btn" style={{ marginLeft: 10 }} onClick={async () => { await supabase!.auth.signOut(); location.href = '/login'; }}>{sq ? 'Dil' : 'Sign out'}</button>}
+  if (section === 'settings') return <><ThemeSetting /><ScreensaverSetting />{supabase && <><Backup /><AppErrors onChanged={onChanged} /></>}<div className="module-card"><h2>{sq ? 'Llogaria ime' : 'My account'}</h2>
+    {supabase && <button className="secondary-btn" onClick={async () => { await supabase!.auth.signOut(); location.href = '/login'; }}>{sq ? 'Dil' : 'Sign out'}</button>}
     <p><a className="text-btn" href="/reset-password">{sq ? 'Ndrysho fjalëkalimin tim' : 'Change my password'}</a></p></div>
     {supabase && <Staff />}</>;
 

@@ -7,8 +7,8 @@ import type { JobPart } from './stock';
 import type { Charge } from './payments';
 
 /** Where a notification leads: the record, and the part of it to work on. */
-const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'plans' | 'stock' | 'quotes' | 'payments'; id: string; focus?: string };
+export const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'plans' | 'stock' | 'quotes' | 'payments' | 'settings'; id: string; focus?: string };
 /** One next step. "mine" means the signed-in person has to act; the others are for information. */
 export type Task = { key: string; vehicleId: string; plate: string; step: string; detail?: string; mine: boolean; ring: boolean; target: Target };
 
@@ -31,6 +31,10 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   ]);
   if (w.error || i.error || q?.error || v?.error || e?.error || z?.error) return null;
   const tasks: Task[] = [];
+  if (admin) { // faults of the app itself, also extra information
+    const faults = await sb.from('app_errors').select('id,first_at').is('solved_at', null).order('first_at', { ascending: false }).limit(1);
+    for (const x of faults.data || []) tasks.push({ key: `${x.id}:app_error`, vehicleId: '', plate: 'KARVAN', step: 'app_error', detail: x.first_at, mine: true, ring: true, target: { kind: 'settings', id: '', focus: '.app-errors' } });
+  }
   const active = admin ? await sb.from('profiles').select('id').eq('role', 'technician').eq('active', true) : null;
   const working = (id: string | null) => !!id && (!active?.data || active.data.some(x => x.id === id)); // can still act on the job
   const today = endOfToday();

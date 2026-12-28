@@ -151,6 +151,7 @@ export default function Home(){
   if(to.kind==='quotes'){setTarget({...to});setSection('quotes');return;}
   if(to.kind==='payments'){setTarget({...to});setSection('payments');return;}
   if(to.kind==='stock'){setTarget({...to});setSection('stock');return;}
+  if(to.kind==='settings'){setSection('settings');if(to.focus)spotlight(to.focus);return;}
   if(to.kind==='assign')setMode(false);
   setTarget({...to});
   setSection(to.kind==='assign'?'dashboard':to.kind==='inspection'?'inspections':'workOrders');
