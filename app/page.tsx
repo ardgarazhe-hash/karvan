@@ -253,7 +253,7 @@ export default function Home(){
     {section==='inspections'&&<Inspections lang={lang} admin={role!=='technician'} vehicles={vehicles} {...jobProps}/>}
     {role==='technician'&&section==='scan'&&<VehicleFile key={scannedId} vehicleId={scannedId} onVehicle={setScannedId} onOpen={openTarget}/>}
     {role==='technician'&&section==='workOrders'&&<TechnicianWorkOrders lang={lang} name={profileName} onOpen={openTarget} {...jobProps}/>}
-    {role!=='technician'&&section==='workOrders'&&<WorkOrders lang={lang} vehicles={vehicles} {...jobProps}/>}
+    {role!=='technician'&&section==='workOrders'&&<WorkOrders lang={lang} vehicles={vehicles} onOpen={openTarget} {...jobProps}/>}
     {role!=='technician'&&section!=='dashboard'&&section!=='vehicles'&&section!=='technicians'&&section!=='quotes'&&section!=='customers'&&section!=='stock'&&section!=='inspections'&&section!=='guides'&&section!=='workOrders'&&<><div className="page-heading"><h1>{title(section)}</h1></div><Module key={`${section}-${maintenanceView}`} section={section} lang={lang} vehicles={vehicles} initialTab={maintenanceView} onOpen={openTarget} {...jobProps}/></>}
    </div>
    <footer><span>© 2026 KARVAN Fleet Control</span><span><i className="online-dot"/> {lang==='sq'?'Sistemi aktiv':'System active'} · v1.0.0</span></footer>

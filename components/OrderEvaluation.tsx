@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { dateText, numberLocale, say, sayError, severityText, useLang } from '@/lib/language';
 import ClientMessage, { clientOf, hello, type Message } from './ClientMessage';
 import QuoteAdditions, { type Addition } from './QuoteAdditions';
+import { partsDay } from './PartRequests';
+import { localDay } from '@/lib/stock';
 
 export type Finding = { kind: 'defect' | 'dtc'; source: string; category?: string | null; severity: string | null; comment: string; steps_sq: string | null; steps_en: string | null };
 type Line = { id: string; item_type: 'part' | 'labour' | 'other'; description: string; description_en: string | null; quantity: number; unit_price: number };
@@ -27,7 +29,7 @@ export function Evaluation({ findings }: { findings: Finding[] | null | undefine
 }
 
 /** Prices, the message with the private link and the client's answer. Accepted lines are locked; more work is a new phase. Admin only. */
-export function QuoteEditor({ order, onChanged, onAdded }: { order: { id: string; status: string; vehicle_id: string; client_confirmed_at?: string | null }; onChanged: () => void; onAdded: () => void }) {
+export function QuoteEditor({ order, onChanged, onAdded, onParts }: { order: { id: string; status: string; vehicle_id: string; client_confirmed_at?: string | null }; onChanged: () => void; onAdded: () => void; onParts: () => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [lines, setLines] = useState<Line[]>([]);
@@ -35,6 +37,7 @@ export function QuoteEditor({ order, onChanged, onAdded }: { order: { id: string
   const [quote, setQuote] = useState<Quote | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [additions, setAdditions] = useState<Addition[]>([]);
+  const [parts, setParts] = useState<{ confirmed_at: string | null; available_on: string | null }[]>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const agreed = !!order.client_confirmed_at && (!quote || quote.status === 'accepted');
@@ -42,14 +45,15 @@ export function QuoteEditor({ order, onChanged, onAdded }: { order: { id: string
   const money = (n: number) => n.toLocaleString(numberLocale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const load = useCallback(async () => {
-    const [a, b, c] = await Promise.all([
+    const [a, b, c, d] = await Promise.all([
       supabase!.from('work_order_items').select('id,item_type,description,description_en,quantity,unit_price').eq('work_order_id', order.id).order('item_type', { ascending: false }).order('description'),
       supabase!.from('quotes').select('id,status,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'replaced').order('created_at', { ascending: false }).limit(1),
       supabase!.from('quote_additions').select('id,status,reason,items,total,client_name,client_note,expires_at,responded_at').eq('work_order_id', order.id).neq('status', 'withdrawn').order('number'),
+      supabase!.from('job_parts').select('confirmed_at,available_on').eq('work_order_id', order.id),
     ]);
-    const failed = a.error || b.error || c.error;
+    const failed = a.error || b.error || c.error || d.error;
     if (failed) return setMsg(failed.message);
-    setAdditions((c.data || []) as Addition[]);
+    setAdditions((c.data || []) as Addition[]); setParts(d.data || []);
     setLines((a.data || []) as Line[]); setRemoved([]); setQuote((b.data?.[0] as Quote) || null);
   }, [order.id]);
   useEffect(() => { void load(); }, [load]);
@@ -92,6 +96,7 @@ export function QuoteEditor({ order, onChanged, onAdded }: { order: { id: string
     onChanged(); return '';
   });
 
+  const asked = open ? parts.filter(p => !p.confirmed_at).length : 0, day = open ? partsDay(parts) : '';
   const total = lines.reduce((n, x) => n + (Number(x.quantity) || 0) * (Number(x.unit_price) || 0), 0);
   const state = !quote ? '' : quote.status === 'accepted' ? (sq ? 'Klienti e pranoi ofertën' : 'The client accepted the quote')
     : quote.status === 'declined' ? (sq ? 'Klienti e refuzoi ofertën' : 'The client declined the quote')
@@ -100,6 +105,8 @@ export function QuoteEditor({ order, onChanged, onAdded }: { order: { id: string
   return <div className="quote-editor">
     <strong>{sq ? 'Oferta (EUR)' : 'Quote (EUR)'}</strong>
     {quote && <p className="quote-state">{state}{quote.client_name && ` · ${quote.client_name}`}{quote.responded_at && ` · ${dateText(new Date(quote.responded_at), lang, 'dateTime')}`}{quote.client_note && <><br />“{quote.client_note}”</>}</p>}
+    {asked > 0 && <div className="parts-first"><span>{sq ? `${asked === 1 ? 'Një pjesë pret' : `${asked} pjesë presin`} konfirmimin e çmimit dhe disponueshmërisë. Pastaj mund ta dërgoni ofertën.` : `${asked === 1 ? 'One part needs' : `${asked} parts need`} price and availability confirmed. Then you can send the quote.`}</span><button type="button" className="secondary-btn" onClick={onParts}>{sq ? 'Konfirmo pjesët' : 'Confirm the parts'}</button></div>}
+    {day && <p>{sq ? 'Të gjitha pjesët mund të jenë këtu më' : 'All parts can be here on'} <b>{dateText(localDay(day), lang)}</b></p>}
     <div className="quote-line quote-head"><span>{sq ? 'Përshkrimi' : 'Description'}</span><span>{sq ? 'Sasia' : 'Quantity'}</span><span>{sq ? 'Çmimi' : 'Price'}</span><span>{sq ? 'Shuma' : 'Amount'}</span><span /></div>
     {lines.map((x, n) => <div className="quote-line" key={x.id || `new-${n}`}>
       <input aria-label={sq ? 'Përshkrimi' : 'Description'} disabled={!open} value={sq ? x.description : x.description_en || x.description}
@@ -114,8 +121,8 @@ export function QuoteEditor({ order, onChanged, onAdded }: { order: { id: string
       {([['part', sq ? '+ Pjesë' : '+ Part'], ['labour', sq ? '+ Punë' : '+ Labour']] as const).map(([type, label]) =>
         <button key={type} type="button" className="secondary-btn" onClick={() => setLines(a => [...a, { id: '', item_type: type, description: '', description_en: null, quantity: 1, unit_price: 0 }])}>{label}</button>)}
       <button type="button" className="secondary-btn" disabled={busy} onClick={() => void act(async () => { await store(); return sq ? 'Oferta u ruajt.' : 'Quote saved.'; })}>{sq ? 'Ruaj ofertën' : 'Save quote'}</button>
-      <button type="button" className="primary-btn" disabled={busy || !(total > 0)} onClick={() => void send()}>{sq ? 'Përgatit ofertën për klientin' : 'Prepare the quote for the client'}</button>
-      <button type="button" className="secondary-btn" disabled={busy || !(total > 0)} onClick={() => void byPhone()}>{sq ? 'Pranuar me telefon' : 'Accepted by phone'}</button>
+      <button type="button" className="primary-btn" disabled={busy || asked > 0 || !(total > 0)} onClick={() => void send()}>{sq ? 'Përgatit ofertën për klientin' : 'Prepare the quote for the client'}</button>
+      <button type="button" className="secondary-btn" disabled={busy || asked > 0 || !(total > 0)} onClick={() => void byPhone()}>{sq ? 'Pranuar me telefon' : 'Accepted by phone'}</button>
     </div>}
     {message && <div className="service-link"><ClientMessage message={message} /></div>}
     {msg && <p role="status">{sayError(msg, lang)}</p>}

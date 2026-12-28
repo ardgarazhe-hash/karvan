@@ -4,28 +4,31 @@ import { Plus, ScanLine, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { allRows, counted } from '@/lib/rows';
 import { dateText, numberLocale, sayError, useLang } from '@/lib/language';
-import { isLate, localDay, partKey, partState, type JobPart, type Part } from '@/lib/stock';
+import { isLate, localDay, partKey, partState, type JobPart, type Part, type PartRequest } from '@/lib/stock';
+import { spotlight } from '@/lib/focus';
 import type { Target } from '@/lib/tasks';
 import CodeScanner from './CodeScanner';
+import PartRequests from './PartRequests';
 
 type Line = { id: string; part_id: string; quantity: number; received: number; unit_cost: number | null };
 type Order = { id: string; supplier: string; reference: string | null; expected_at: string | null; created_at: string; part_order_lines: Line[] };
 type Movement = { id: string; part_id: string; kind: 'receive' | 'use' | 'count'; quantity: number; unit_cost: number | null; note: string | null; created_at: string;
   parts: { name: string } | null; part_orders: { supplier: string } | null; work_orders: { order_number: string; vehicles: { registration: string } | null } | null; profiles: { full_name: string } | null };
-type Tab = 'need' | 'incoming' | 'stock' | 'history';
+type Tab = 'requests' | 'need' | 'incoming' | 'stock' | 'history';
 type Draft = { id: string | null; name: string; brand: string; supplier: string; location: string; notes: string; min_quantity: string; purchase_price: string; sale_price: string; codes: string; count: string; link?: string };
 
-const tabsOf = (sq: boolean): [Tab, string][] => [['need', sq ? 'Për porosi' : 'To order'], ['incoming', sq ? 'Në ardhje' : 'Incoming'], ['stock', sq ? 'Në magazinë' : 'In storage'], ['history', sq ? 'Historiku' : 'History']];
+const tabsOf = (sq: boolean): [Tab, string][] => [['requests', sq ? 'Kërkesat' : 'Requests'], ['need', sq ? 'Për porosi' : 'To order'], ['incoming', sq ? 'Në ardhje' : 'Incoming'], ['stock', sq ? 'Në magazinë' : 'In storage'], ['history', sq ? 'Historiku' : 'History']];
 const empty: Draft = { id: null, name: '', brand: '', supplier: '', location: '', notes: '', min_quantity: '0', purchase_price: '0', sale_price: '0', codes: '', count: '' };
 const movementColumns = 'id,part_id,kind,quantity,unit_cost,note,created_at,parts(name),part_orders(supplier),work_orders(order_number,vehicles!work_orders_vehicle_id_fkey(registration)),profiles(full_name)';
 
-/** Parts: what to order, what is on its way, what is in storage, and every movement. */
+/** Parts: what inspections ask for, what to order, what is on its way, what is in storage, and every movement. */
 export default function Stock({ target, onTargetDone, onChanged, onOpen }: { target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen: (target: Target) => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [tab, setTab] = useState<Tab>('need');
   const [parts, setParts] = useState<Part[] | null>(null);
   const [needs, setNeeds] = useState<JobPart[]>([]);
+  const [requests, setRequests] = useState<PartRequest[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [moves, setMoves] = useState<Movement[]>([]);
   const [query, setQuery] = useState('');
@@ -41,18 +44,24 @@ export default function Stock({ target, onTargetDone, onChanged, onOpen }: { tar
   const [msg, setMsg] = useState('');
 
   const load = useCallback(async () => {
-    const [p, n, o, m] = await Promise.all([
+    const [p, n, o, m, r, t] = await Promise.all([
       allRows(() => supabase!.rpc('parts_overview', undefined, counted).order('name').order('id')), supabase!.rpc('job_parts_status'),
       supabase!.from('part_orders').select('id,supplier,reference,expected_at,created_at,part_order_lines(id,part_id,quantity,received,unit_cost)').eq('status', 'ordered').order('expected_at', { nullsFirst: false }),
-      supabase!.from('stock_movements').select(movementColumns).order('created_at', { ascending: false }).limit(200)
+      supabase!.from('stock_movements').select(movementColumns).order('created_at', { ascending: false }).limit(200),
+      allRows(() => supabase!.from('job_parts').select('id,work_order_id,source_item_id,part_id,description,description_en,quantity,work_order_items(unit_price),work_orders!inner(order_number,assigned_to,created_at,evaluation,status,vehicles!work_orders_vehicle_id_fkey(registration,make,model))', counted)
+        .is('confirmed_at', null).eq('work_orders.status', 'open').order('created_at').order('description').order('id')),
+      supabase!.from('profiles').select('id,full_name').eq('role', 'technician')
     ]);
-    const failed = p.error || n.error || o.error || m.error;
+    const failed = p.error || n.error || o.error || m.error || r.error || t.error;
     if (failed) { setMsg(failed.message); return null; }
-    setParts((p.data || []) as Part[]); setNeeds((n.data || []) as JobPart[]); setOrders((o.data || []) as unknown as Order[]); setMoves((m.data || []) as unknown as Movement[]);
-    return p.data as Part[];
+    setParts((p.data || []) as Part[]); setNeeds((n.data || []) as JobPart[]); setOrders((o.data || []) as unknown as Order[]); setMoves((m.data || []) as unknown as Movement[]); 
+    const names = new Map((t.data || []).map(x => [x.id, x.full_name]));
+    setRequests(((r.data || []) as unknown as PartRequest[]).map(x => ({ ...x, technician: names.get(x.work_orders.assigned_to || '') || '' })));
+    return (r.data || []).length;
   }, []);
-  useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (target?.kind !== 'stock') return; setTab((target.focus as Tab) || 'need'); void load(); onTargetDone?.(); }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Requests come first: a client waits for that quote.
+  useEffect(() => { void load().then(n => { if (n && !target) setTab(t => t === 'need' ? 'requests' : t); }); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (target?.kind !== 'stock') return; setTab((target.focus as Tab) || 'need'); const { id, focus } = target; void load().then(() => { if (focus === 'requests') spotlight(`#request-${id}`); }); onTargetDone?.(); }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ready for a USB scanner. Not on touch screens, where the keyboard would cover the page.
   const search = useRef<HTMLInputElement>(null);
@@ -116,7 +125,9 @@ export default function Stock({ target, onTargetDone, onChanged, onOpen }: { tar
     if (error) setMsg(error.message); else { await load(); onChanged?.(); }
   };
 
-  const unlinked = needs.filter(n => n.counted && n.state === 'unlinked');
+  const waiting = new Set(requests.map(r => r.id));
+  const unlinked = needs.filter(n => n.counted && n.state === 'unlinked' && !waiting.has(n.id));
+  const newFor = (n: { id: string; description: string }) => { const [code, ...rest] = n.description.split(' - '); const numbered = /\d/.test(code) && !/\s{2,}/.test(code) && (rest.length > 0 || !code.trim().includes(' ')); addNew({ link: n.id, name: numbered && rest.length ? rest.join(' - ') : n.description, codes: numbered ? code : '' }); };
   const short = (parts || []).filter(p => p.short > 0);
   const extra = (parts || []).filter(p => !(p.short > 0) && basket[p.id]);
   const line = (p: Part) => basket[p.id] || { on: true, quantity: String(p.short || 1), cost: p.purchase_price ? String(p.purchase_price) : '' };
@@ -135,14 +146,14 @@ export default function Stock({ target, onTargetDone, onChanged, onOpen }: { tar
   const history = (rows: Movement[], named: boolean) => <ul className="line-list movements">{rows.map(m => <li key={m.id}><b className={m.quantity < 0 ? 'minus' : ''}>{m.quantity > 0 ? '+' : ''}{num(m.quantity)}</b>
     <span>{named && <button type="button" className="text-btn" onClick={() => setOpenId(m.part_id)}>{m.parts?.name}</button>}{named && ' · '}{kinds[m.kind]}{m.work_orders && ` · ${m.work_orders.vehicles?.registration || ''} ${m.work_orders.order_number}`}{m.part_orders && ` · ${m.part_orders.supplier}`}{m.note && ` · ${m.note}`}
       <small>{dateText(new Date(m.created_at), lang, 'dateTime')}{m.profiles && ` · ${m.profiles.full_name}`}{m.unit_cost != null && ` · ${money(m.unit_cost)}`}</small></span></li>)}</ul>;
-  const badge = (t: Tab) => t === 'need' ? unlinked.length + short.length : t === 'incoming' ? orders.length : t === 'stock' ? parts?.length || 0 : null;
+  const badge = (t: Tab) => t === 'requests' ? requests.length : t === 'need' ? unlinked.length + short.length : t === 'incoming' ? orders.length : t === 'stock' ? parts?.length || 0 : null;
   const shown = (parts || []).filter(p => matches(p, query));
   const message = msg && <p role="status" className="notice">{sayError(msg, lang)}<button type="button" aria-label={sq ? 'Mbyll' : 'Close'} onClick={() => setMsg('')}><X size={16} /></button></p>;
   const field = (key: 'name' | 'brand' | 'supplier' | 'location' | 'min_quantity' | 'purchase_price' | 'sale_price' | 'count', label: string, number = false) =>
     <label>{label}<input type={number ? 'number' : 'text'} min={number ? 0 : undefined} step={number ? 'any' : undefined} list={key === 'supplier' ? 'suppliers' : undefined} value={draft![key]} onChange={e => setDraft({ ...draft!, [key]: e.target.value })} /></label>;
 
   return <div className="inspections stock">
-    <div className="page-heading"><div><h1>{sq ? 'Pjesët' : 'Parts'}</h1><p>{sq ? 'Porositë, pjesët në ardhje dhe magazina.' : 'Orders, incoming parts and storage.'}</p></div>
+    <div className="page-heading"><div><h1>{sq ? 'Pjesët' : 'Parts'}</h1><p>{sq ? 'Kërkesat e teknikëve, porositë dhe magazina.' : 'Technicians’ requests, orders and storage.'}</p></div>
       <button type="button" className="primary-btn add-part" onClick={() => addNew()}><Plus size={18} />{sq ? 'Pjesë e re' : 'New part'}</button></div>
     <form className="part-search" onSubmit={e => { e.preventDefault(); if (query.trim()) find(query); }}>
       <input ref={search} type="search" value={query} onChange={e => { setQuery(e.target.value); if (e.target.value.trim()) setTab('stock'); }} placeholder={sq ? 'Skanoni barkodin ose shkruani numrin OEM, emrin a raftin' : 'Scan a barcode, or type an OEM number, name or shelf'} aria-label={sq ? 'Kërko pjesën' : 'Search parts'} />
@@ -152,12 +163,14 @@ export default function Stock({ target, onTargetDone, onChanged, onOpen }: { tar
     <div className="segments" role="group" aria-label={sq ? 'Filtri' : 'Filter'}>{tabsOf(sq).map(([t, label]) => <button type="button" key={t} aria-pressed={tab === t} onClick={() => { setTab(t); setQuery(''); setMsg(''); }}>{label}{badge(t) != null && <> <b>{badge(t)}</b></>}</button>)}</div>
     {!parts && !msg && <p className="panel empty">{sq ? 'Duke ngarkuar…' : 'Loading…'}</p>}
 
+    {tab === 'requests' && parts && <PartRequests rows={requests} parts={parts} needs={needs} onLink={connect} onNew={newFor} onOpen={onOpen} onChanged={async () => { await load(); onChanged?.(); }} />}
+
     {tab === 'need' && parts && <>
       {unlinked.length > 0 && <section className="panel stock-panel"><h2>{sq ? 'Cila pjesë është kjo?' : 'Which part is this?'} <span className="count">{unlinked.length}</span></h2>
         <p className="muted">{sq ? 'Këto punë kërkojnë një pjesë që nuk është lidhur ende me magazinën.' : 'These jobs need a part that is not linked to the storage yet.'}</p>
         {unlinked.map(n => <div className="need-row" key={n.id}>
           <span><b>{num(n.quantity)} × {sq ? n.description : n.description_en || n.description}</b><small><button type="button" className="text-btn" onClick={() => onOpen({ kind: 'order', id: n.work_order_id, focus: '.job-parts' })}>{n.plate}</button> {n.vehicle} · {n.order_number}</small></span>
-          <select aria-label={sq ? 'Zgjidh pjesën' : 'Choose the part'} value="" onChange={e => { if (e.target.value === '+') { const [code, ...rest] = n.description.split(' - '); const numbered = /\d/.test(code) && !/\s{2,}/.test(code) && (rest.length > 0 || !code.trim().includes(' ')); addNew({ link: n.id, name: numbered && rest.length ? rest.join(' - ') : n.description, codes: numbered ? code : '' }); } else if (e.target.value) void connect(n.id, e.target.value); }}>
+          <select aria-label={sq ? 'Zgjidh pjesën' : 'Choose the part'} value="" onChange={e => { if (e.target.value === '+') newFor(n); else if (e.target.value) void connect(n.id, e.target.value); }}>
             <option value="">{sq ? 'Zgjidh pjesën…' : 'Choose the part…'}</option><option value="+">{sq ? '+ Pjesë e re' : '+ New part'}</option>{parts.map(p => <option key={p.id} value={p.id}>{p.name}{p.codes[0] && ` · ${p.codes[0]}`} ({num(p.quantity)})</option>)}</select>
           <button type="button" className="text-btn" onClick={() => void drop(n)}>{sq ? 'Nuk duhet' : 'Not needed'}</button></div>)}</section>}
       {short.length + extra.length > 0 ? <section className="panel stock-panel"><h2>{sq ? 'Porosit' : 'Order'} <span className="count">{chosen.length}</span></h2>

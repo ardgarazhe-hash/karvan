@@ -1953,3 +1953,11 @@ body:has(.dual-orbit-stage) .toast{bottom:104px}
 
 .client-quote .phase td:last-child{white-space:nowrap}
 @media(max-width:600px){.phase{padding:12px}.client-quote .phase td{font-size:15px;padding:8px 3px}}
+
+/* Part requests from inspections */
+.request-row{display:grid;gap:12px;padding:14px 0;border-top:1px solid #303032}
+.request-part{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.request-part small{flex-basis:100%;font-size:14px;color:#b3b5b8}
+.request-fields{display:grid;grid-template-columns:minmax(180px,2fr) 100px minmax(150px,1fr) minmax(150px,1fr) auto;gap:12px;align-items:end}
+.request-fields label{display:grid;gap:6px;min-width:0;font-size:14px}.request-fields select,.request-fields input{width:100%;min-width:0}
+.parts-first{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:12px 14px;border:1px solid #7a5c33;border-radius:10px;background:#2b241a}.parts-first span{flex:1 1 240px}
+@media(max-width:900px){.request-fields{grid-template-columns:1fr 1fr}.request-fields label:first-child{grid-column:1/-1}}

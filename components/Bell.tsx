@@ -11,6 +11,7 @@ const steps: Record<string, [sq: string, en: string]> = {
   inspector: ['Caktoni teknikun për inspektimin', 'Assign a technician to the inspection'],
   inspection: ['Inspektimi duhet plotësuar', 'The inspection needs to be completed'],
   quote: ['Vendosni çmimet dhe dërgoni ofertën', 'Enter the prices and send the quote'],
+  confirm_parts: ['Tekniku kërkon pjesë: konfirmoni çmimin dhe disponueshmërinë', 'The technician needs parts: confirm price and availability'],
   client: ['Në pritje të përgjigjes së klientit', 'Waiting for the client’s answer'],
   expired: ['Oferta skadoi: dërgoni një të re', 'The quote expired: send a new one'],
   declined: ['Klienti e refuzoi ofertën: vendosni si të vazhdohet', 'The client declined the quote: decide what to do'],

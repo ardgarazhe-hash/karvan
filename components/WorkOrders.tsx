@@ -72,9 +72,9 @@ type Order = Pause & Visit & {
 };
 
 type Group = 'you' | 'technician' | 'waiting' | 'done';
-type Props = { lang: Lang; vehicles: Vehicle[]; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void };
+type Props = { lang: Lang; vehicles: Vehicle[]; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen: (target: Target) => void };
 
-export default function WorkOrders({ lang, vehicles, target, onTargetDone, onChanged }: Props) {
+export default function WorkOrders({ lang, vehicles, target, onTargetDone, onChanged, onOpen }: Props) {
   const sq = lang === 'sq';
   const [orders, setOrders] = useState<Order[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
@@ -572,7 +572,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
               )}
               {quoted(selected) ? <>
                 <Evaluation findings={selected.evaluation} />
-                <QuoteEditor key={selected.id} order={selected} onChanged={() => { setSelected(null); setMessage(sq ? 'Oferta u pranua. Puna iu dërgua teknikut.' : 'Quote accepted. The job was sent to the technician.'); void load(); }} onAdded={() => void refreshSelected()} />
+                <QuoteEditor key={selected.id} order={selected} onChanged={() => { setSelected(null); setMessage(sq ? 'Oferta u pranua. Puna iu dërgua teknikut.' : 'Quote accepted. The job was sent to the technician.'); void load(); }} onAdded={() => void refreshSelected()} onParts={() => onOpen({ kind: 'stock', id: selected.id, focus: 'requests' })} />
               </> : <OrderExtras key={selected.id} orderId={selected.id} />}
               {!selected.technician_submitted_at && <>
                 <JobFiles key={`files-${selected.id}`} order={selected} inspectionId={selected.source_inspection_id} editable={false} />

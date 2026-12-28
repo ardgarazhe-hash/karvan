@@ -2,6 +2,10 @@ export type Part = { id: string; name: string; brand: string | null; supplier: s
   purchase_price: number; sale_price: number; codes: string[]; reserved: number; incoming: number; short: number };
 export type JobPart = { id: string; work_order_id: string; order_number: string; plate: string; vehicle: string; part_id: string | null; part_name: string | null; location: string | null;
   description: string; description_en: string | null; quantity: number; state: 'used' | 'unlinked' | 'in_stock' | 'incoming' | 'to_order'; expected_at: string | null; counted: boolean; paused: boolean };
+/** A part asked for by an inspection that the admin has not confirmed yet. */
+export type PartRequest = { id: string; work_order_id: string; source_item_id: string; part_id: string | null; description: string; description_en: string | null; quantity: number; work_order_items: { unit_price: number } | null;
+  technician: string;
+  work_orders: { order_number: string; assigned_to: string | null; created_at: string; evaluation: { source: string }[] | null; vehicles: { registration: string; make: string; model: string } | null } };
 
 /** The same rule as part_key() in the database: spaces, dots and dashes don't matter. */
 export const partKey = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^0(\d{12})$/, '$1');

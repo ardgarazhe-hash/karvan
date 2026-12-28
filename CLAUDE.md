@@ -117,7 +117,8 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `app/plan/[token]/page.tsx` | Client's maintenance plan: approves the costs and confirms the appointment, without an account |
 | `components/JobChecklist.tsx` | Checklist of a job: done, not needed or problem, with notes |
 | `components/ChecklistEditor.tsx` | The admin adds or removes inspection points |
-| `components/Stock.tsx`, `lib/stock.ts` | Parts: to order, incoming, in storage and history |
+| `components/Stock.tsx`, `lib/stock.ts` | Parts: requests, to order, incoming, in storage and history |
+| `components/PartRequests.tsx` | Parts asked for by an inspection: the admin confirms price and availability before the quote |
 | `components/JobParts.tsx` | Parts of one job and whether they are in stock |
 | `components/CodeScanner.tsx` | Reads barcodes with the camera (`@zxing/browser`; needs https) |
 | `components/Technicians.tsx` | Technicians: current jobs, progress and printable report. It replaced the Drivers page; the `drivers` table stays in the database |
@@ -154,7 +155,7 @@ An account also needs an active row in `profiles`, otherwise the app refuses acc
 2. The technician scans the KARVAN code or VIN barcode on the vehicle. The database refuses any entry before that, unless the admin allows it (`allow_without_scan`). Then the technician uploads the OBD report (PDF). The app reads VIN, mileage and DTC codes, and the technician confirms them.
 3. The technician completes the checklist (OK, Monitor, Defect, Not applicable; with measurement, note and photos), marks defects and sends the inspection for review. This closes it: it can't be changed any more. The vehicle's mileage, status and empty VIN are updated.
 4. If there are defects, DTC codes or recommended parts, the database creates a work order with an evaluation and quote lines from the repair guide (`repair_guides`).
-5. The admin checks parts, enters prices and creates a private client link, valid for 14 days. Changing the quote makes a new version; every old link opens the current one.
+5. The parts of a new job arrive as requests under Parts → Requests (`job_parts.confirmed_at` is empty). The admin links them to storage and confirms price and availability (`confirm_parts`); the database refuses the quote before that. Parts the admin adds later need no confirmation. Then the admin enters the labour price and creates a private client link, valid for 14 days. Changing the quote makes a new version; every old link opens the current one.
 6. The client accepts or declines without an account. The admin can also record an acceptance by phone. Accepting approves the order and sends it to the technician. If that technician is no longer active, the order stays `open` and the admin chooses another one (`approve_accepted_order`); it must never ask for a quote again (`order_accepted`).
 7. The technician completes the checklist, adds at least one photo, a new DTC report and the mileage, and submits.
    A job can pause for parts, at the end of the inspection or later. The second visit goes on the calendar. Without a date, the admin is asked to set one.
@@ -224,7 +225,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Vehicles have two links to `customers`: use `customers!vehicles_customer_id_fkey(name)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
 - Load lists that keep growing with `allRows` and `counted`, ordered by a unique column last. A plain `select` stops at 1000 rows without an error.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql` and `027_visit_technician.sql` must be run in Supabase before this version of the app is used.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql` and `028_part_requests.sql` must be run in Supabase before this version of the app is used.
 - Signed-out visitors may only call `get_quote`, `respond_quote`, `respond_visit`, `respond_quote_addition`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), `get_invite`, `link_opened`, and with the client's plan link `get_service_plan`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 

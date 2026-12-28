@@ -33,11 +33,13 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const today = endOfToday();
 
   // Stock is extra information: the job steps still show if it cannot be read.
-  const [needed, late] = admin ? await Promise.all([sb.rpc('job_parts_status'), sb.from('part_orders').select('id,supplier,expected_at').eq('status', 'ordered').lt('expected_at', localDate())]) : [null, null];
+  const [needed, late, asked] = admin ? await Promise.all([sb.rpc('job_parts_status'), sb.from('part_orders').select('id,supplier,expected_at').eq('status', 'ordered').lt('expected_at', localDate()),
+    allRows(() => sb.from('job_parts').select('id,work_order_id,work_orders!inner(status)', counted).is('confirmed_at', null).eq('work_orders.status', 'open').order('id'))]) : [null, null, null];
+  const requests = new Set((asked?.data || []).map((x: any) => x.work_order_id as string)); // parts that wait for price and availability
   const needs = ((needed?.data || []) as JobPart[]).filter(n => n.counted && n.state !== 'used');
   for (const o of (late?.data || []) as any[])
     tasks.push({ key: `${o.id}:delivery_late:${o.expected_at}`, vehicleId: '', plate: o.supplier, step: 'delivery_late', detail: `${o.expected_at}T12:00:00`, mine: true, ring: true, target: { kind: 'stock', id: o.id, focus: 'incoming' } });
-  for (const id of new Set(needs.filter(n => ['unlinked', 'to_order'].includes(n.state)).map(n => n.work_order_id))) {
+  for (const id of new Set(needs.filter(n => ['unlinked', 'to_order'].includes(n.state) && !requests.has(n.work_order_id)).map(n => n.work_order_id))) {
     const first = needs.find(n => n.work_order_id === id)!;
     tasks.push({ key: `${id}:order_parts`, vehicleId: '', plate: first.plate, step: 'order_parts', mine: true, ring: true, target: { kind: 'stock', id, focus: 'need' } });
   }
@@ -46,7 +48,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const [programs, approvals] = admin ? await Promise.all([allRows(() => sb.from('service_programs').select('vehicle_id,status,last_error,vehicles(registration,status)', counted).neq('status', 'paused').order('vehicle_id')),
     allRows(() => sb.from('service_approvals').select('id,vehicle_id,status,valid_until', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id'))]) : [null, null];
   // One failed request must not look like "not approved", or like a step that is over: keep the last list and ask again.
-  if ([needed, late, programs, approvals].some(r => r?.error)) { if (missed++ < 3) return null; } else missed = 0;
+  if ([needed, late, asked, programs, approvals].some(r => r?.error)) { if (missed++ < 3) return null; } else missed = 0;
   const known = !approvals?.error;
   const approval = (vehicle: string) => (approvals?.data || []).find((x: any) => x.vehicle_id === vehicle) as any;
   for (const p of (programs?.data || []) as any[]) {
@@ -112,7 +114,8 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       const quote = (q?.data || []).find((x: any) => x.work_order_id === o.id) as any;
       if (quote?.status === 'sent') {
         if (new Date(quote.expires_at) < new Date()) add('expired', true, '.quote-editor'); else add('client', false, '.quote-editor', quote.expires_at);
-      } else if (o.client_confirmed_at && (!quote || (quote.status === 'accepted' && Number(quote.total) + extras.filter(x => x.status === 'accepted').reduce((n, x) => n + Number(x.total), 0) + 0.005 >= Number(o.labour_cost) + Number(o.parts_cost)))) {
+      } else if (requests.has(o.id)) add('confirm_parts', true, 'requests', undefined, true, 'stock');
+      else if (o.client_confirmed_at && (!quote || (quote.status === 'accepted' && Number(quote.total) + extras.filter(x => x.status === 'accepted').reduce((n, x) => n + Number(x.total), 0) + 0.005 >= Number(o.labour_cost) + Number(o.parts_cost)))) {
         add('accepted', true, '.assign-panel'); // accepted, but the technician was not available
       } else add(quote?.status === 'declined' ? 'declined' : 'quote', true, '.quote-editor');
     } else if (!o.parts_waiting_since && !(visit && visit > today)) {
