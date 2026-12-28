@@ -21,6 +21,7 @@ import CircularCommandCenter from '@/components/CircularCommandCenter';
 import Technicians from '@/components/Technicians';
 import Stock from '@/components/Stock';
 import Quotes from '@/components/Quotes';
+import VisitQuote from '@/components/VisitQuote';
 import UsagePlan from '@/components/UsagePlan';
 import Customers from '@/components/Customers';
 import VehicleFile from '@/components/VehicleFile';
@@ -587,7 +588,6 @@ type AppointmentDraft = {
  vehicleId:string;
  date:string;
  time:string;
- visitType:"diagnosis"|"repair";
  duration:string;
  complaint:string;
 };
@@ -607,6 +607,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
  const [actionError,setActionError]=useState("");
  const [actionMessage,setActionMessage]=useState("");
  const [appointmentOpen,setAppointmentOpen]=useState(false);
+ const [quoteOpen,setQuoteOpen]=useState(false);
  const [saving,setSaving]=useState(false);
  const [refreshKey,setRefreshKey]=useState(0);
  const [technicians,setTechnicians]=useState<{id:string;full_name:string}[]>([]);
@@ -618,7 +619,6 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
   vehicleId:String(vehicles[0]?.id||""),
   date:selectedDay,
   time:"09:00",
-  visitType:"diagnosis",
   duration:"60",
   complaint:""
  });
@@ -816,7 +816,6 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
    vehicleId:String(vehicles[0]?.id||""),
    date:selectedDay,
    time:"09:00",
-   visitType:"diagnosis",
    duration:"60",
    complaint:""
   });
@@ -855,9 +854,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
    }
 
    const appointmentAt=new Date(`${booking.date}T${booking.time}:00`).toISOString();
-   const title=booking.visitType==="diagnosis"
-    ?(sq?"Vizitë për diagnozë dhe vlerësim":"Diagnostic assessment visit")
-    :(sq?"Vizitë për ndërhyrje dhe punime":"Repair and workshop visit");
+   const title=sq?"Vizitë për ndërhyrje dhe punime":"Repair and workshop visit";
 
    const {error:insertError}=await supabase.from("work_orders").insert({
     organization_id:profile.organization_id,
@@ -868,7 +865,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
     status:"draft",
     priority:"info",
     appointment_at:appointmentAt,
-    visit_type:booking.visitType,
+    visit_type:"repair",
     duration_minutes:Number(booking.duration),
     odometer_in:vehicle.km||0,
     created_by:userData.user.id
@@ -1017,8 +1014,11 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
      <div className="calendar-month">{monthLabel}</div>
     </div>
     <div className="calendar-toolbar-actions">
-     <button className="primary-btn" onClick={openAppointment} disabled={!vehicles.length}>
+     <button className="primary-btn" onClick={()=>setQuoteOpen(true)} disabled={!vehicles.length}>
       + {sq?"Planifiko vizitë":"Schedule visit"}
+     </button>
+     <button className="secondary-btn" onClick={openAppointment} disabled={!vehicles.length}>
+      {sq?"Punë pa ofertë":"Work without a quote"}
      </button>
      <div className="calendar-nav">
       <button onClick={()=>changeMonth(-1)} aria-label={lang==="sq"?"Muaji i kaluar":"Previous month"}>‹</button>
@@ -1201,12 +1201,15 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
     </div>
    </div>
   </div>}
+  {/* A visit starts with its quote. The day chosen on the calendar is filled in, unless it has passed. */}
+  {quoteOpen&&<VisitQuote at={selectedDay<todayKey?undefined:`${selectedDay}T09:00`} onClose={()=>setQuoteOpen(false)} onDone={()=>{setRefreshKey(x=>x+1);onChanged();}}/>}
   {appointmentOpen&&<div className="modal-backdrop" onClick={()=>!saving&&setAppointmentOpen(false)}>
    <div className="modal" onClick={e=>e.stopPropagation()}>
     <div className="modal-head">
      <div>
       <div className="eyebrow">KARVAN / {lang==="sq"?"REZERVIM NË PUNISHTE":"WORKSHOP BOOKING"}</div>
-      <h2>{sq?"Planifiko vizitë":"Schedule a visit"}</h2>
+      <h2>{sq?"Punë pa ofertë":"Work without a quote"}</h2>
+      <p className="muted">{sq?"Për riparime që nuk kërkojnë miratimin e klientit, p.sh. në garanci.":"For repairs that do not need the client’s approval, for example under warranty."}</p>
      </div>
      <button className="icon-btn" onClick={()=>setAppointmentOpen(false)}>×</button>
     </div>
@@ -1216,13 +1219,6 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
       <select value={booking.vehicleId} onChange={e=>setBooking({...booking,vehicleId:e.target.value})}>
        <option value="">—</option>
        {vehicles.map(v=><option key={v.id} value={String(v.id)}>{v.plate} · {v.make} {v.model}</option>)}
-      </select>
-     </label>
-
-     <label>{sq?"Lloji i vizitës":"Visit type"}
-      <select value={booking.visitType} onChange={e=>setBooking({...booking,visitType:e.target.value as "diagnosis"|"repair"})}>
-       <option value="diagnosis">{sq?"Diagnozë dhe vlerësim":"Diagnosis and assessment"}</option>
-       <option value="repair">{sq?"Ndërhyrje dhe punime":"Repair and workshop"}</option>
       </select>
      </label>
 

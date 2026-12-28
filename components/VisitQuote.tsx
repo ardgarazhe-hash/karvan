@@ -11,13 +11,13 @@ type Car = { id: string; registration: string; make: string; model: string; cust
 const local = (value: string | null) => { if (!value) return ''; const d = new Date(value); return new Date(+d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
 /** Phase 1 of a quote: the visit at the client's place and the diagnosis fee of each vehicle. */
-export default function VisitQuote({ customer, visit, onClose, onDone }: { customer?: string; visit?: Visit; onClose: () => void; onDone: () => void }) {
+export default function VisitQuote({ customer, visit, at, onClose, onDone }: { customer?: string; visit?: Visit; at?: string; onClose: () => void; onDone: () => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [lists, setLists] = useState<{ customers: { id: string; name: string }[]; cars: Car[]; technicians: { id: string; full_name: string }[] } | null>(null);
   const [client, setClient] = useState(visit?.customerId || customer || '');
   const [fees, setFees] = useState<Record<string, string>>(Object.fromEntries((visit?.vehicles || []).map(v => [v.id, String(v.fee)])));
-  const [form, setForm] = useState({ visitFee: visit ? String(visit.fee) : '0', fee: String(visit?.vehicles[0]?.fee ?? ''), at: local(visit?.visitAt || null), place: visit?.place || '', technician: visit?.technician || '', note: visit?.note || '' });
+  const [form, setForm] = useState({ visitFee: visit ? String(visit.fee) : '0', fee: String(visit?.vehicles[0]?.fee ?? ''), at: local(visit?.visitAt || at || null), place: visit?.place || '', technician: visit?.technician || '', note: visit?.note || '' });
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
