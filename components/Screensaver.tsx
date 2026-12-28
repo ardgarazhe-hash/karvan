@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useLang } from '@/lib/language';
 
@@ -35,7 +35,8 @@ export default function Screensaver({ mode, onClose, children }: { mode: 'auto' 
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
+  // Before it is painted, so no key or click can reach the page below.
+  useLayoutEffect(() => {
     let done = false, from: { x: number; y: number } | null = null, timer: ReturnType<typeof setTimeout>, lock: WakeLockSentinel | null = null;
     const leave = () => {
       if (done) return;
