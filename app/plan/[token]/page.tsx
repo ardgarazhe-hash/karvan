@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import LanguageSelect from '@/components/LanguageSelect';
 import Logo from '@/components/Logo';
+import ServiceTimeline, { type PlannedVisit } from '@/components/ServiceTimeline';
 import { localTime } from '@/components/PartsPause';
 import { supabase } from '@/lib/supabase';
 import { dateText, numberLocale, sayError, useLang } from '@/lib/language';
@@ -20,6 +21,7 @@ export default function ClientPlan() {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [plan, setPlan] = useState<Plan | null | undefined>(undefined);
+  const [timeline, setTimeline] = useState<PlannedVisit[]>([]);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [other, setOther] = useState({ id: '', at: '', note: '' });
@@ -28,7 +30,10 @@ export default function ClientPlan() {
 
   const load = useCallback(async () => {
     const r = await supabase!.rpc('get_service_plan', { p_token: token });
-    if (r.error) { setError(r.error.message); setPlan(null); } else setPlan(r.data as Plan | null);
+    if (r.error) { setError(r.error.message); setPlan(null); return; }
+    setPlan(r.data as Plan | null);
+    const v = await supabase!.rpc('get_plan_timeline', { p_token: token });
+    if (v.error) setError(v.error.message); else setTimeline(v.data as PlannedVisit[]);
   }, [token]);
   // The request is only sent once then() is called.
   useEffect(() => { void load(); supabase!.rpc('link_opened', { p_kind: 'plan', p_token: token }).then(() => {}); }, [load, token]);
@@ -80,8 +85,8 @@ export default function ClientPlan() {
             : a.status === 'declined' ? (sq ? 'Shpenzimet nuk u miratuan. Do t’ju kontaktojmë.' : 'The costs were not approved. We will contact you.') : (sq ? 'Miratimi ka skaduar. Do t’ju dërgojmë një të ri.' : 'The approval has expired. We will send you a new one.')}</p>}
         {a.status === 'accepted' && <details><summary>{sq ? 'Tërhiq miratimin' : 'Withdraw approval'}</summary><label>{sq ? 'Emri juaj' : 'Your name'}<input value={name} maxLength={120} autoComplete="name" onChange={e => setName(e.target.value)} /></label>
           <div className="modal-actions"><button className="secondary-btn" disabled={busy} onClick={() => answer(false)}>{sq ? 'Tërhiqe' : 'Withdraw'}</button></div></details>}</>}
-      {plan.services.length > 0 && <><h2>{sq ? 'Kalendari i shërbimeve' : 'Service schedule'}</h2><table><tbody>{plan.services.map((s, n) => <tr key={n}><td>{t(s)}</td><td>{s.expected_at ? dateText(new Date(`${s.expected_at}T12:00:00`), lang) : '—'}</td></tr>)}</tbody></table>
-        <p><small>{sq ? 'Datat varen nga kilometrat dhe mund të ndryshojnë.' : 'Dates depend on mileage and may change.'}</small></p></>}
+      {timeline.length > 0 && <><h2>{sq ? 'Kalendari i vizitave' : 'Visit timeline'}</h2><ServiceTimeline visits={timeline} />
+        <p><small>{sq ? 'Shërbimet bashkohen që të vini sa më rrallë. Datat varen nga kilometrat dhe mund të ndryshojnë.' : 'Services are grouped so you come as rarely as possible. Dates depend on mileage and may change.'}</small></p></>}
     </>}
   </div></main>;
 }

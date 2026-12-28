@@ -131,6 +131,7 @@ const messages: Pair[] = [
   ['Kjo ftesë është për një adresë tjetër email-i.', 'This invitation is for another email address.'],
   ['Kjo llogari i përket tashmë një organizate.', 'This account already belongs to an organization.'],
   ['Personi nuk u gjet.', 'Person not found.'],
+  ['Zgjidhni 1, 2 ose 3 muaj.', 'Choose 1, 2 or 3 months.'],
   ['Nuk mund ta ndryshoni vetë rolin ose qasjen tuaj.', 'You cannot change your own role or access.'],
   ['Pronari nuk mund të ndryshohet këtu.', 'The owner cannot be changed here.'],
   ['Ky teknik ka punë të hapura. Caktojani më parë dikujt tjetër.', 'This technician has open jobs. Give them to someone else first.'],

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import LanguageSelect from '@/components/LanguageSelect';
 import Logo from '@/components/Logo';
+import ServiceTimeline, { type PlannedVisit } from '@/components/ServiceTimeline';
 import { supabase } from '@/lib/supabase';
 import { localDay } from '@/lib/stock';
 import { chargeState, chargeTitle, methodText, payTone, type ChargeKind } from '@/lib/payments';
@@ -27,6 +28,7 @@ export default function ClientSpace() {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [spaces, setSpaces] = useState<Space[] | null>(null);
+  const [planned, setPlanned] = useState<PlannedVisit[]>([]);
   const [chosen, setChosen] = useState('');
   const [tab, setTab] = useState<Tab>('quotes');
   const [error, setError] = useState('');
@@ -35,6 +37,8 @@ export default function ClientSpace() {
     if (!supabase) return setError('Supabase configuration is missing.');
     const r = await supabase.rpc('client_space');
     if (r.error) setError(r.error.message); else setSpaces((r.data || []) as Space[]);
+    const v = await supabase.rpc('client_timeline');
+    if (v.error) setError(v.error.message); else setPlanned((v.data || []) as PlannedVisit[]);
   })(); }, []);
 
   const leave = async () => { await supabase?.auth.signOut(); window.location.assign('/login'); };
@@ -94,6 +98,7 @@ export default function ClientSpace() {
         <div className="phase-head"><h3>{v.plate} · {v.vehicle}</h3></div>
         {v.appointment && <p><b>{sq ? 'Takimi' : 'Appointment'}: {dateText(new Date(v.appointment.at), lang, 'dateTime')}</b> · {visitText(v.appointment.state as any, lang)}</p>}
         {!v.services.length ? <p className="muted">{sq ? 'Ende pa plan mirëmbajtjeje.' : 'No maintenance plan yet.'}</p>
+          : planned.some(x => x.plate === v.plate) ? <ServiceTimeline visits={planned.filter(x => x.plate === v.plate)} />
           : <ul className="line-list">{v.services.map((s, n) => <li key={n}><span>{sq ? s.sq : s.en}</span><strong>{[s.at && dateText(localDay(s.at), lang), s.km != null && `${Number(s.km).toLocaleString(numberLocale(lang))} km`].filter(Boolean).join(sq ? ' ose ' : ' or ')}</strong></li>)}</ul>}</section>)}</div>)}
     </>}
   </div></main>;

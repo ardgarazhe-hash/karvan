@@ -6,6 +6,7 @@ import { allRows, counted } from '@/lib/rows';
 import { dateText, fuelText, fuels, levelText, numberLocale, say, sayError, useLang, visitText } from '@/lib/language';
 import type { Target } from '@/lib/tasks';
 import ServiceLink from './ServiceLink';
+import ServiceTimeline, { type Timeline } from './ServiceTimeline';
 
 type Vehicle = { id: string | number; plate: string; make?: string; model?: string; km?: number; fuel?: string; status?: string };
 type Plan = { id: string; vehicle_id: string; code: string | null; name: string; name_en: string | null; interval_km: number | null; interval_days: number | null; last_done_km: number | null; last_done_at: string | null;
@@ -13,7 +14,7 @@ type Plan = { id: string; vehicle_id: string; code: string | null; name: string;
 /** A part from the database, with the frequency for every kind of use. */
 type Option = { code: string; name: string; name_en: string | null; parts_price: number; labour_price: number; active: boolean } & Record<`${Level}_km` | `${Level}_months`, number | null>;
 type Level = 'normal' | 'hard' | 'severe';
-type Program = { vehicle_id: string; status: 'review' | 'active' | 'paused'; technician_id: string | null; km_per_month: number | null; started_at: string; last_error: string | null };
+type Program = { vehicle_id: string; status: 'review' | 'active' | 'paused'; technician_id: string | null; km_per_month: number | null; started_at: string; last_error: string | null; group_days: number };
 type Approval = { id: string; vehicle_id: string; status: string; client_name: string | null; client_note: string | null; responded_at: string | null; valid_until: string | null; recorded_by: string | null };
 type Visit = { id: string; vehicle_id: string; appointment_at: string; appointment_state: string | null };
 type Template = { id: string; code: string; name: string; name_en: string | null; make: string | null; model: string | null; fuels: string[] | null; interval_km: number | null; interval_months: number | null; hard_km: number | null; hard_months: number | null; severe_km: number | null; severe_months: number | null; parts_price: number; labour_price: number; active: boolean };
@@ -88,6 +89,7 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   const [removed, setRemoved] = useState<string[]>([]);
   const [choice, setChoice] = useState('');
   const [options, setOptions] = useState<Option[]>([]);
+  const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -111,6 +113,15 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
     if (!openId) return;
     let alive = true;
     void supabase!.rpc('vehicle_service_options', { p_vehicle: openId }).then(r => { if (!alive) return; if (r.error) setMsg(r.error.message); else setOptions(r.data as Option[]); });
+    return () => { alive = false; };
+  }, [openId, data]);
+
+  // The visits of the vehicle that is open, or of all vehicles.
+  useEffect(() => {
+    if (!data) return;
+    let alive = true;
+    setTimeline(null);
+    void supabase!.rpc('service_timeline', { p_vehicle: openId || null }).then(r => { if (!alive) return; if (r.error) setMsg(r.error.message); else setTimeline(r.data as Timeline); });
     return () => { alive = false; };
   }, [openId, data]);
 
@@ -185,6 +196,9 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   const state = (p: Program): [string, string] => p.status === 'review' ? ['wait', sq ? 'Për t’u shqyrtuar' : 'To review'] : p.last_error ? ['bad', sq ? 'Kërkon vëmendje' : 'Needs attention'] : p.status === 'paused' ? ['off', sq ? 'I ndaluar' : 'Paused']
     : agreed(p.vehicle_id) ? ['good', sq ? 'I miratuar nga klienti' : 'Approved by the client'] : approvalOf(p.vehicle_id)?.status === 'sent' ? ['wait', sq ? 'Në pritje të klientit' : 'Waiting for the client']
     : approvalOf(p.vehicle_id)?.status === 'declined' ? ['bad', sq ? 'Klienti nuk e miratoi' : 'Not approved by the client'] : ['wait', sq ? 'Për t’iu dërguar klientit' : 'To send to the client'];
+  const openOrder = onOpen && ((id: string) => onOpen({ kind: 'order', id, focus: '.visit-panel' }));
+  const visits = new Set(timeline?.visits.map(v => `${v.day}|${v.customer || v.plate}`)).size;
+  const summary = timeline && timeline.separate > visits && <p className="visit-saving"><b>{visits} {visits === 1 ? (sq ? 'vizitë' : 'visit') : (sq ? 'vizita' : 'visits')}</b> {sq ? `në 12 muaj, në vend të ${timeline.separate}.` : `in 12 months, instead of ${timeline.separate}.`}</p>;
   const notice = msg && <p className="notice" role="status">{sayError(msg, lang)}</p>;
 
   if (standard) return <div className="panel plan-page">
@@ -218,6 +232,12 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
           <label><input type="checkbox" checked={setup.auto} onChange={e => { setDirty(true); setSetup({ ...setup, auto: e.target.checked }); }} />{sq ? 'Krijo urdhrin e punës dhe takimin vetë, 10 ditë përpara' : 'Create the work order and appointment automatically, 10 days ahead'}</label>
           <label><input type="checkbox" checked={setup.remember} onChange={e => { setDirty(true); setSetup({ ...setup, remember: e.target.checked }); }} />{sq ? `Përdor këto vlera për çdo ${v?.make || ''} ${v?.model || ''} të ri` : `Use these values for every new ${v?.make || ''} ${v?.model || ''}`}</label></div>
         <div className="parts-actions"><button type="button" className="primary-btn" disabled={busy || (!dirty && p.status !== 'review')} onClick={save}>{p.status === 'review' ? (sq ? 'Ruaj dhe aktivizo planin' : 'Save and activate the plan') : (sq ? 'Ruaj planin' : 'Save plan')}</button></div>
+        {p.status !== 'paused' && <section className="order-section plan-timeline"><strong>{sq ? 'Kalendari i vizitave' : 'Visit timeline'}</strong>
+          <p className="muted">{sq ? 'Shërbimet bashkohen në sa më pak vizita. Një shërbim mund të bëhet më herët, por jo më vonë se afati.' : 'Services are grouped into as few visits as possible. A service may be done earlier, but not after it is due.'}</p>
+          <label>{sq ? 'Sa më herët mund të bëhet një shërbim' : 'How much earlier a service may be done'}<select value={p.group_days} disabled={busy || dirty} onChange={e => void act(() => supabase!.rpc('set_service_grouping', { p_vehicle: openId, p_days: Number(e.target.value) }), sq ? 'Kalendari u përditësua.' : 'Timeline updated.')}>
+            <option value={30}>{sq ? 'Deri në 1 muaj' : 'Up to 1 month'}</option><option value={60}>{sq ? 'Deri në 2 muaj' : 'Up to 2 months'}</option><option value={90}>{sq ? 'Deri në 3 muaj (më pak vizita)' : 'Up to 3 months (fewest visits)'}</option></select></label>
+          {dirty && <p className="muted">{sq ? 'Ruani planin për të parë kalendarin e ri.' : 'Save the plan to see the new timeline.'}</p>}
+          {summary}{timeline ? <ServiceTimeline visits={timeline.visits.map(v => ({ ...v, customer: null }))} onOpenOrder={openOrder} /> : <p className="muted">{sq ? 'Duke ngarkuar...' : 'Loading...'}</p>}</section>}
         {p.status !== 'review' && <section className="order-section plan-approval"><strong>{sq ? 'Miratimi i klientit' : 'Client approval'}</strong>
           <p>{agreed(openId) ? <>{sq ? 'Shpenzimet janë të miratuara deri më' : 'Costs are approved until'} <b>{dateText(day(a!.valid_until!), lang)}</b>{a!.recorded_by ? (sq ? ' (me telefon)' : ' (by phone)') : a!.client_name && ` · ${a!.client_name}`}. {sq ? 'Servisi i radhës shkon drejt te tekniku. Një çmim më i lartë kërkon miratim të ri.' : 'The next service goes straight to the technician. A higher price needs a new approval.'}</>
             : a?.status === 'sent' ? (sq ? 'Lidhja u përgatit. Klienti ende nuk është përgjigjur.' : 'The link was prepared. The client has not answered yet.')
@@ -252,6 +272,8 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
       : <p className="empty-note">{sq ? 'Ende nuk ka plane.' : 'No plans yet.'}</p>}
     {without.length > 0 && <div className="plan-ask"><label>{sq ? 'Automjet pa plan' : 'Vehicle without a plan'}<select value={choice} onChange={e => setChoice(e.target.value)}><option value="">{sq ? 'Zgjidhni automjetin' : 'Select a vehicle'}</option>{without.map(v => <option key={v.id} value={String(v.id)}>{v.plate} {v.make} {v.model}</option>)}</select></label>
       <button type="button" className="primary-btn" disabled={busy || !choice} onClick={() => void start(choice)}>{sq ? 'Krijo planin' : 'Create plan'}</button></div>}
+    {timeline && timeline.visits.length > 0 && <section className="order-section plan-timeline"><strong>{sq ? 'Kalendari i vizitave' : 'Visit timeline'}</strong>
+      <p className="muted">{sq ? 'Automjetet e të njëjtit klient vijnë në të njëjtën ditë kur afatet e lejojnë.' : 'Vehicles of the same client come on the same day when their dates allow it.'}</p>{summary}<ServiceTimeline visits={timeline.visits} showVehicle onOpenOrder={openOrder} /></section>}
     {loose.length > 0 && <section className="order-section"><strong>{sq ? 'Afate të shënuara me dorë' : 'Dates entered by hand'}</strong><ul className="line-list">{loose.map(x => <li key={x.id}><b>{car(x.vehicle)!.plate}</b><span>{say(x.name, lang)} · {dateText(day(x.date), lang)}</span></li>)}</ul></section>}
   </div>;
 }
