@@ -7,7 +7,7 @@ const columns = ['inspection', 'quote', 'client', 'parts', 'repair', 'final_chec
 const alerts = ['declined', 'unrepaired', 'codes'];
 
 /** The admin has to act before this car can move on. */
-const adminTurn = (car: Car) => ['quote', 'payment', 'final_check', 'ready', ...alerts].includes(car.stage || '')
+const adminTurn = (car: Car) => ['quote', 'payment', 'final_check', ...alerts].includes(car.stage || '')
   || (car.stage === 'client' && !!car.stage_detail && new Date(car.stage_detail) < new Date());
 
 /** Where every car is right now, from inspection to pickup. */

@@ -31,6 +31,8 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   ]);
   if (w.error || i.error || q?.error || v?.error || e?.error || z?.error) return null;
   const tasks: Task[] = [];
+  const active = admin ? await sb.from('profiles').select('id').eq('role', 'technician').eq('active', true) : null;
+  const working = (id: string | null) => !!id && (!active?.data || active.data.some(x => x.id === id)); // can still act on the job
   const today = endOfToday();
 
   // Stock is extra information: the job steps still show if it cannot be read.
@@ -78,7 +80,8 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
     const visit = o.second_visit_at && new Date(o.second_visit_at);
 
     if (['completed', 'cancelled'].includes(o.status)) {
-      if (admin && o.vehicles?.stage === 'ready' && !tasks.some(t => t.step === 'ready' && t.vehicleId === o.vehicle_id)) add('ready', true, '.hand-over');
+      // The technician confirms the hand-over; the admin only when nobody else can.
+      if (o.vehicles?.stage === 'ready' && !tasks.some(t => ['ready', 'ready_wait'].includes(t.step) && t.vehicleId === o.vehicle_id)) { const own = !admin || !working(o.assigned_to); add(own ? 'ready' : 'ready_wait', own, '.hand-over'); }
       continue;
     }
     if (o.status === 'draft') { if (admin) add('assign', true, '', o.appointment_at, true, 'assign'); continue; }

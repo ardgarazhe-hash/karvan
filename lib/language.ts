@@ -87,7 +87,7 @@ export const stageNext = from({
   repair: ['Tekniku po punon.', 'The technician is working on it.'], parts: ['Puna vazhdon kur të vijnë pjesët.', 'Work continues when the parts arrive.'],
   visit: ['Pjesët mbërritën. Automjeti kthehet për vizitën e dytë.', 'The parts are here. The vehicle returns for the second visit.'],
   final_check: ['Administratori duhet ta kontrollojë dhe ta mbyllë punën.', 'The admin needs to check and close the job.'],
-  ready: ['Dorëzojani automjetin klientit.', 'Hand the vehicle over to the client.'],
+  ready: ['Tekniku ia dorëzon automjetin klientit dhe e konfirmon.', 'The technician hands the vehicle over to the client and confirms it.'],
   unrepaired: ['Automjeti ka defekte të pariparuara. Administratori duhet të vendosë.', 'The vehicle has unrepaired defects. The admin needs to decide.'],
   codes: ['Këto kode mbetën pas riparimit. Administratori duhet të vendosë.', 'These codes remained after the repair. The admin needs to decide.'],
   operational: ['Nuk ka asgjë në pritje.', 'Nothing is waiting.'],

@@ -110,7 +110,7 @@ function Profile({ customer: c, cars, onSelect, onOpen, onEdit, onDeleted, onCha
 
   const load = useCallback(async () => {
     const [s, w, r, n] = await Promise.all([loadSent(c.id),
-      allRows(() => supabase!.from('work_orders').select('id,order_number,title,status,labour_cost,parts_cost,created_at,completed_at,handed_over_at,client_confirmed_at,cancel_reason,resolution,planned_service,appointment_at,appointment_state,appointment_sent_at,vehicles!work_orders_vehicle_id_fkey(registration)', counted).eq('customer_id', c.id).order('created_at', { ascending: false }).order('id')),
+      allRows(() => supabase!.from('work_orders').select('id,order_number,title,status,labour_cost,parts_cost,created_at,completed_at,handed_over_at,handed:profiles!work_orders_handed_over_by_fkey(full_name),client_confirmed_at,cancel_reason,resolution,planned_service,appointment_at,appointment_state,appointment_sent_at,vehicles!work_orders_vehicle_id_fkey(registration)', counted).eq('customer_id', c.id).order('created_at', { ascending: false }).order('id')),
       allRows(() => supabase!.from('driver_reports').select('id,driver_name,description,can_drive,created_at,vehicles(registration)', counted).eq('customer_id', c.id).order('created_at', { ascending: false }).order('id')),
       allRows(() => supabase!.from('customer_contacts').select('id,kind,note,happened_at,profiles(full_name)', counted).eq('customer_id', c.id).order('happened_at', { ascending: false }).order('id'))]);
     const failed = s.error || w.error || r.error || n.error;
@@ -143,7 +143,7 @@ function Profile({ customer: c, cars, onSelect, onOpen, onEdit, onDeleted, onCha
       if (o.client_confirmed_at && !answered.has(o.id) && !o.planned_service) out.push({ ...base, key: `${o.id}p`, at: o.client_confirmed_at, tone: 'ready', title: sq ? 'Klienti i konfirmoi shpenzimet' : 'The client confirmed the costs', text: `${o.order_number} · ${money(cost(o))}` });
       if (o.appointment_sent_at && o.appointment_at) out.push({ ...base, key: `${o.id}v`, at: o.appointment_sent_at, title: sq ? 'U propozua takimi për servis' : 'Service appointment proposed', text: `${when(o.appointment_at)}${o.appointment_state === 'confirmed' ? (sq ? ' · konfirmuar' : ' · confirmed') : o.appointment_state === 'change' ? (sq ? ' · klienti kërkoi kohë tjetër' : ' · the client asked for another time') : ''}` });
       if (o.status === 'completed' && o.completed_at) out.push({ ...base, key: `${o.id}c`, at: o.completed_at, tone: 'ready', title: sq ? 'Puna u përfundua' : 'Work completed', text: [say(o.title, lang), o.resolution, money(cost(o))].filter(Boolean).join(' · ') });
-      if (o.handed_over_at) out.push({ ...base, key: `${o.id}h`, at: o.handed_over_at, title: sq ? 'Automjeti u dorëzua' : 'Vehicle handed over' });
+      if (o.handed_over_at) out.push({ ...base, key: `${o.id}h`, at: o.handed_over_at, title: sq ? 'Automjeti u dorëzua' : 'Vehicle handed over', text: o.handed?.full_name });
     }
     for (const r of data.reports) out.push({ key: r.id, at: r.created_at, plate: r.vehicles?.registration, tone: r.can_drive ? undefined : 'attention', title: sq ? 'Shoferi raportoi një problem' : 'A driver reported a problem', text: `${r.driver_name}: ${r.description}` });
     for (const n of data.contacts) out.push({ key: n.id, at: n.happened_at, title: kinds[n.kind as Kind]?.[sq ? 0 : 1] || n.kind, text: [n.note, n.profiles?.full_name].filter(Boolean).join(' · '), contact: n.id });

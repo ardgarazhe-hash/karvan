@@ -30,6 +30,7 @@ const steps: Record<string, [sq: string, en: string]> = {
   repair: ['Riparimi është në proces', 'The repair is in progress'],
   final_check: ['Puna përfundoi: kontrolli përfundimtar', 'The work is done: final check'],
   ready: ['Dorëzojani automjetin klientit', 'Hand the vehicle over to the client'],
+  ready_wait: ['Në pritje që tekniku të konfirmojë dorëzimin', 'Waiting for the technician to confirm the hand-over'],
   codes: ['Vendosni për kodet e mbetura', 'Decide about the remaining codes'],
   unrepaired: ['Riparimi nuk u krye: vendosni si të vazhdohet', 'Repair not done: decide what to do'],
   driver_report: ['Shoferi raportoi një problem', 'The driver reported a problem'],

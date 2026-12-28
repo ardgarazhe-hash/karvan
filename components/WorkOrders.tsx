@@ -113,7 +113,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
     : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : 'repair';
   const group = (o: Order): Group => {
     const r = road(o);
-    if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return 'you';
+    if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return technicians.some(t => t.id === o.assigned_to) ? 'technician' : 'you';
     if (['completed', 'cancelled'].includes(o.status)) return 'done';
     if (accepted(o) || (o.planned_service && o.status === 'approved' && o.appointment_state === 'change')) return 'you';
     if (o.status === 'draft' || ['quote', 'payment', 'declined', 'final_check'].includes(r) || (r === 'parts' && !o.second_visit_at && !(o.parts_missing && !o.parts_waiting_since))) return 'you';
@@ -534,7 +534,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
                 <p className="next-step"><b>{sq ? 'Hapi i radhës' : 'Next step'}</b> {accepted(selected) ? (sq ? 'Klienti e pranoi ofertën. Caktoni një teknik aktiv që puna të nisë.' : 'The client accepted the quote. Assign an active technician so the job can start.') : stageNext(road(selected), lang)}</p>
               </> : <p><strong>{sq ? 'Statusi:' : 'Status:'}</strong> {statusLabel(selected)}</p>}
               {selected.ready_at && !selected.handed_over_at && selected.vehicles?.stage === 'ready' &&
-                <button type="button" className="primary-btn hand-over" disabled={saving} onClick={() => void handOver(selected)}>{sq ? 'Automjeti u dorëzua' : 'Vehicle handed over'}</button>}
+                <button type="button" className="secondary-btn hand-over" disabled={saving} onClick={() => void handOver(selected)}>{sq ? 'Automjeti u dorëzua' : 'Vehicle handed over'}</button>}
               <ServiceVisit key={`visit-${selected.id}-${selected.appointment_at}-${selected.appointment_state}`} order={selected} onChanged={() => void refreshSelected()} />
               {selected.cancel_reason && <p><strong>{sq ? 'Arsyeja e anulimit:' : 'Cancellation reason:'}</strong> {selected.cancel_reason}</p>}
               {selected.technician_submitted_at && <dl className="order-section order-facts">
