@@ -135,8 +135,7 @@ export function useVehicles() {
       const back: Record<string, V['status']> = { active: 'Operational', maintenance: 'Maintenance', inactive: 'Archived', sold: 'Archived' };
       setVehicles((data || []).map((d: any) => ({ id: d.id, plate: d.registration, make: d.make, model: d.model, year: d.model_year || 0, engine: d.engine || '', km: Number(d.current_odometer), status: (back[d.status] || 'Attention') as V['status'], next: due[d.id] || '', customer: names[d.customer_id] || 'Unassigned', customerId: d.customer_id || undefined, vin: d.vin || '', usage_category: d.usage_category || 'CITY', stage: d.stage || undefined, color: d.color || undefined, fuel: d.fuel_type || undefined, stage_detail: d.stage_detail || undefined })));
     } catch (error) {
-      console.error('Vehicle loading failed:', error);
-      setVehicles([]);
+      console.error('Vehicle loading failed:', error); // the last list stays, so a short loss of connection does not empty the fleet
     } finally {
       setLoaded(true);
     }
@@ -223,6 +222,8 @@ export function useAlerts(vehicles: { id: string | number; plate: string; km?: n
         // a service that has its work order already is followed there
         allRows(() => sb.from('work_order_plans').select('plan_id,work_orders!inner(status)', counted).not('work_orders.status', 'in', '(completed,cancelled)').order('work_order_id').order('plan_id'))
       ]);
+
+      if ([m, d, w, plans, made].some(r => r.error)) return; // keep the last numbers instead of showing zero
 
       const plate = (i: string) => vehicles.find(v => v.id === i)?.plate || '';
       const t0 = new Date();

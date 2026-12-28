@@ -4,6 +4,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { ChevronDown, LogOut } from 'lucide-react';
 import Logo from '@/components/Logo';
 import LanguageSelect from '@/components/LanguageSelect';
+import ThemeButton from '@/components/ThemeButton';
 import { roleText, useLang } from '@/lib/language';
 import { supabase } from '@/lib/supabase';
 
@@ -50,6 +51,7 @@ export default function TopNav({ groups, section, name, role, title, onGo, onLan
     })}</nav>
     <div className="top-actions">
       <LanguageSelect onChange={onLanguage} />
+      <ThemeButton />
       {children}
       <div className="user-menu">
         <button type="button" className="avatar" aria-label={sq ? 'Llogaria' : 'Account'} aria-expanded={open === 'user'} onClick={() => toggle('user')}>{(name || 'KA').slice(0, 2).toUpperCase()}</button>

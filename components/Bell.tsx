@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, Bell as BellIcon, Volume2, VolumeX, X } from 'lucide-react';
 import { chime, prepareChime, setSound, soundOn } from '@/lib/chime';
 import { dateText, say, useLang } from '@/lib/language';
+import type { Lang } from '@/lib/i18n';
 import type { Target, Task } from '@/lib/tasks';
 
 const steps: Record<string, [sq: string, en: string]> = {
@@ -60,6 +61,8 @@ const steps: Record<string, [sq: string, en: string]> = {
   service_soon: ['Mirëmbajtja po afrohet', 'Maintenance is due soon'],
 };
 const REMIND = 5 * 60000;
+export const stepText = (step: string, lang: Lang) => (steps[step] || [step, step])[lang === 'sq' ? 0 : 1];
+export const stepDetail = (t: Task, lang: Lang) => !t.detail ? '' : t.step === 'codes' ? t.detail : t.step.startsWith('service') ? say(t.detail, lang) : dateText(new Date(t.detail), lang, t.step === 'delivery_late' ? 'short' : 'dateTime');
 
 /** Next steps, with a sound when something new arrives and a reminder until it has been seen. */
 export default function Bell({ tasks, account, onOpen }: { tasks: Task[] | null; account: string; onOpen: (target: Target) => void }) {
@@ -71,8 +74,8 @@ export default function Bell({ tasks, account, onOpen }: { tasks: Task[] | null;
   const [toast, setToast] = useState<Task | null>(null);
   const known = useRef<Record<string, boolean> | null>(null);
   const store = `karvan-seen-${account}`;
-  const text = (t: Task) => (steps[t.step] || [t.step, t.step])[sq ? 0 : 1];
-  const extra = (t: Task) => !t.detail ? '' : t.step === 'codes' ? t.detail : t.step.startsWith('service') ? say(t.detail, lang) : dateText(new Date(t.detail), lang, t.step === 'delivery_late' ? 'short' : 'dateTime');
+  const text = (t: Task) => stepText(t.step, lang);
+  const extra = (t: Task) => stepDetail(t, lang);
   const keep = (next: Record<string, boolean>) => { known.current = next; setSeen(next); try { localStorage.setItem(store, JSON.stringify(next)); } catch { /* kept until reload */ } };
 
   useEffect(() => { setSoundState(soundOn()); return prepareChime(); }, []);

@@ -1,0 +1,324 @@
+/* Written by scripts/day-theme.mjs from globals.css. Do not edit. */
+html.day{--warn:#874c12;--bg:#f3f2ef;--panel:#fefefe;--ink:#292826;--muted:#515458;--line:#eeece7;--green:#33664e;--green2:#2e5945;--bronze:#7a5224;--soft:#f8f7f5;--surface:#fefefe;--surface-raised:#f8f7f5;--surface-border:#eeece7;--danger:#a13926}html.day body{background:var(--bg);color:var(--ink)}html.day .avatar{background:#d1b078;color:#2f2f2f}html.day .online-dot{background:#bd9251}html.day .icon-btn{border:0;background:transparent;color:#58585f}html.day .icon-btn i{background:#bc8c4b}html.day .eyebrow{color:#745830}html.day .page-heading p{color:#58585f}html.day .primary-btn,html.day .secondary-btn{border:0}html.day .primary-btn{background:#cdeadb;color:#1b1818;box-shadow:0 3px 8px #33261408}html.day .primary-btn:hover{background:#cee9d9}html.day .secondary-btn{background:#eef1ed;color:#58585f}html.day .stat-card,html.day .panel{background:var(--panel);border:1px solid var(--line)}html.day .stat-icon{background:#f0f3ef;color:#58585f}html.day .stat-delta{color:#58585f}html.day .stat-delta.good{color:#38805a}html.day .stat-delta.warn{color:#755529}html.day .stat-delta.danger{color:#92463a}html.day .stat-label{color:#58585f}html.day .panel-head p{color:#58585f}html.day .text-btn{border:0;background:transparent;color:#8c7049}html.day .health-label{color:#58585f}html.day .health-label b{color:#323232}html.day .panel-foot{border-top:1px solid #edf0ed}html.day .panel-foot span{color:#58585f}html.day .legend.green{background:#54856a}html.day .legend.amber{background:#c69a56}html.day .legend.red{background:#c76b5b}html.day .quick-action{border:1px solid #e9ede9;background:#fff;color:#3f3f3f}html.day .quick-action:hover{border-color:#c7b18d;background:#fcfbf8}html.day .quick-action>span{background:#f0f3ef;color:#58585f}html.day .quick-action>svg{color:#6c5737}html.day thead{background:#f8f9f7}html.day th{color:#58585f}html.day td{border-top:1px solid #edf0ed;color:#58585f}html.day td b{color:#3c3c3c}html.day .status.operational{color:#43805b;background:#edf5ef}html.day .status.maintenance{color:#a67a3c;background:#faf3e8}html.day .status.attention{color:#90483c;background:#faeeeb}html.day .list-toolbar{border-bottom:1px solid var(--line)}html.day .searchbox{border:1px solid #e7ebe7;color:#58585f}html.day .searchbox input{border:0;outline:0;color:#3d3d3d}html.day .muted{color:#58585f}html.day .empty{color:#58585f}html.day .module-card{background:#fff;border:1px solid var(--line)}html.day .module-icon{background:#eef3ee;color:#385b43}html.day .module-card p{color:#58585f}html.day .module-card li{color:#58585f}html.day .module-card li svg{color:#528365}html.day .coming-tag{color:#9a7746;background:#f7f2e9}html.day .modal-backdrop{background:#33261429}html.day .modal{background:#fff;box-shadow:0 20px 70px #3326140a}html.day .form-grid label{color:#58585f}html.day .form-grid input{border:1px solid #e2e8e2;outline-color:#969698}html.day .notice{background:#f5f1e8;border:1px solid #eadfc9;color:#775f3e}html.day .notice button{border:0;background:transparent;color:inherit}html.day footer{border-top:1px solid #e8ece8;color:#58585f}html.day .online-dot{background:#838385}
+html.day .form-grid select{border:1px solid var(--line);background:#fff}
+html.day .alert-row{border-left:3px solid var(--line);border-bottom:1px solid var(--line)}html.day .alert-row span{color:var(--muted)}
+html.day .alert-row.red{border-left-color:#e08b85}html.day .alert-row.red em{color:#b42318}
+html.day .alert-row.amber{border-left-color:#e0bb85}html.day .alert-row.amber em{color:#9a6212}
+html.day .alert-row.blue{border-left-color:#95d0b5}html.day .alert-row.blue em{color:var(--green2)}
+html.day .empty-note{color:var(--muted)}
+html.day body{background:#f3f2ef;color:#32312e}
+html.day .shell{background:#f3f2ef}
+html.day .main-area{background:radial-gradient(ellipse at 80% 0%,#f8f7f5 0,transparent 34%),#f3f2ef}
+html.day .eyebrow{color:#765728}
+html.day .page-heading h1{color:#2a2927}
+html.day .page-heading p,html.day .panel-head p,html.day .stat-label{color:#58585f}
+html.day .stat-card,html.day .panel,html.day .module-card{background:linear-gradient(145deg,#fefefe,#fefefe);border-color:#dfdbd3;color:#32312e;box-shadow:0 10px 30px #3326140a}
+html.day .stat-icon{background:#c49a5b18;color:#725722}
+html.day .stat-value{color:#2a2927}
+html.day .stat-delta.good{color:#33664e}html.day .stat-delta.warn{color:#75561f}html.day .stat-delta.danger{color:#a13926}
+html.day .panel-head h2{color:#2f2e2b}
+html.day .quick-action{background:#f8f7f5;border-color:#dfdbd3;color:#33322f}
+html.day .quick-action>span{background:#c49a5b1a;color:#735621}
+html.day .quick-action:hover{background:#eeece7;border-color:#b38b50}
+html.day th{background:#f8f7f5;color:#58585f}
+html.day td{border-color:#dfdbd3;color:#4d544f}
+html.day td b{color:#2f2e2b}
+html.day .status.operational{background:#e2f3ed;color:#326749}html.day .status.maintenance{background:#f3ede2;color:#785517}html.day .status.attention{background:#e8d1cf;color:#a43723}
+html.day .list-toolbar{border-color:#dfdbd3}html.day .searchbox{border-color:#c7c0b2;background:#fefefe}html.day .searchbox input{background:transparent;color:#292626}
+html.day footer{border-color:#dfdbd3;color:#58585f}
+html.day .primary-btn{background:linear-gradient(135deg,#d0ad70,#a87d42);color:#181818}html.day .primary-btn:hover{background:#dfc18b}
+html.day .secondary-btn{background:#eeece7;color:#403f3b}
+html.day .alert-row{border-color:#dfdbd3}html.day .alert-row span{color:#53535a}
+html.day .alert-row.red em{color:#ac2b16}html.day .alert-row.amber em{color:#785517}html.day .alert-row.blue em{color:#57575f}
+html.day .notice{background:#f1ece4;border-color:#d0b995;color:#755419}
+html.day .modal{background:#fefefe;color:#292626;border:1px solid #c7c0b2}html.day .modal-head h2{color:#292626}html.day .form-grid label{color:#454a44}html.day .form-grid input,html.day .form-grid select{background:#f3f2ef;color:#292626;border-color:#c7c0b2}
+html.day .command-stage{border:1px solid #cdb798;background:radial-gradient(ellipse at 78% 50%,#b18a4b27,transparent 42%),linear-gradient(115deg,#fefefe,#f3f2ef 70%);box-shadow:0 20px 60px #33261414}html.day .command-kicker{color:#725627}
+html.day .pulse-dot{background:#82c69b;box-shadow:0 0 12px #82c69b}
+html.day .command-copy h2{color:#2b2a27}
+html.day .command-copy h2 em{color:#725627}html.day .command-copy p{color:#56565d}html.day .command-meta span{color:#58585f}html.day .command-meta b{color:#785717}
+html.day .command-visual{border:1px solid #c7a66a28;background:radial-gradient(ellipse at 50% 48%,#b28a4a22,transparent 60%),linear-gradient(135deg,#f8f7f5,#fefefe)}
+html.day .command-visual:before,html.day .command-visual:after{background-image:linear-gradient(#c4a36a12 1px,transparent 1px),linear-gradient(90deg,#c4a36a12 1px,transparent 1px)}
+html.day .orbit{border:1px solid #c9a66a30}
+html.day .route-line{background:linear-gradient(90deg,transparent,#d0ad70,transparent)}
+html.day .map-node{color:#6f582a}html.day .map-node i{background:#d7b477;box-shadow:0 0 10px #d7b477}
+html.day .command-center{background:#c19a5b18;border:1px solid #c9a66a77;color:#74561a;box-shadow:0 0 35px #c49a5b25}
+html.day .visual-tag{color:#58585f}
+html.day .engine-warning-icon {
+  color: #58585f;
+}
+html.day .engine-warning-icon.active {
+  color: #b81414;
+}
+html.day .vehicle-hero{background:linear-gradient(120deg,#f8f7f5,#fefefe);border:1px solid #cdb798}
+html.day .overview-plate{color:#745620}
+html.day .overview-card{background:#fefefe;border:1px solid #dfdbd3}
+html.day .overview-card .panel-head h2{color:#31312e}
+html.day .overview-data span{color:#58585f}
+html.day .overview-data b{color:#302f2c}
+html.day .overview-data .usage-value{color:#785621}
+html.day .overview-note{color:#58585f}
+html.day .usage-field{color:#454a44}
+html.day .usage-field select{border:1px solid #c7c0b2;background:#f3f2ef;color:#292626;outline-color:#b38a4d}
+html.day .usage-field select:focus{border-color:#b38a4d;box-shadow:0 0 0 2px #b38a4d22}
+html.day .service-calendar{background:#fefefe;border:1px solid #dfdbd3}
+html.day .calendar-month{color:#31312e}
+html.day .calendar-nav button{border:1px solid #c7c0b2;background:#f8f7f5;color:#745620}
+html.day .calendar-nav button:hover{border-color:#b38a4d;background:#eeece7}
+html.day .calendar-weekday{color:#58585f}
+html.day .calendar-day{border:1px solid #dfdbd3;background:#f8f7f5;color:#373333}
+html.day .calendar-day:hover{border-color:#b38a4d;background:#eeece7}
+html.day .calendar-day.selected{border-color:#d0a45f;background:#efece6;box-shadow:inset 0 0 0 1px #d0a45f}
+html.day .calendar-day.today .day-number{color:#7a5515}
+html.day .calendar-day.has-service:after{background:#d2a45f}
+html.day .calendar-day.has-overdue:after{background:#df7065}
+html.day .calendar-day .day-count{color:#73582b}
+html.day .calendar-day.has-overdue .day-count{color:#b32314}
+html.day .calendar-details{border:1px solid #dfdbd3;background:#f8f7f5}
+html.day .calendar-details h3{color:#353431}
+html.day .calendar-details>p{color:#58585f}
+html.day .calendar-service{border-top:1px solid #dfdbd3}
+html.day .calendar-service b{color:#745620}
+html.day .calendar-service span{color:#3c3e39}
+html.day .calendar-service small{color:#58585f}
+html.day .calendar-empty{color:#58585f}
+html.day .calendar-legend{color:#58585f}
+html.day .calendar-legend i{background:#d2a45f}
+html.day .calendar-legend i.overdue{background:#df7065}
+html.day .assignment-textarea{background:#f3f2ef;color:#292626;border:1px solid #c7c0b2;outline-color:#b38a4d}
+html.day .assignment-textarea:focus{border-color:#b38a4d;box-shadow:0 0 0 2px #b38a4d22}
+html.day .quick-count{border:2px solid #dfdbd3;background:#b94c43;color:#fff}
+html.day .dashboard-kpis .stat-card{
+ background:linear-gradient(145deg,#f8f7f5,#fefefe);
+ border:1px solid #dfdbd3;
+}
+html.day .dashboard-kpis .stat-card:hover{border-color:#cfb796}
+html.day .dashboard-kpis .stat-icon{background:#b38a4d18;color:#755724;border:1px solid #b38a4d38}
+html.day .dashboard-kpis .stat-value{color:#2b2a27}
+html.day .dashboard-kpis .stat-label{color:#58585f}
+html.day .dashboard-kpis .stat-delta{color:#56565d}
+html.day .dashboard-support-grid>.panel{
+ background:#fefefe;
+ border:1px solid #dfdbd3;
+}
+html.day .dashboard-support-grid .panel-head h2{color:#31312e}
+html.day .dashboard-support-grid .panel-head p{color:#58585f}
+html.day .dashboard-support-grid .health-label{color:#515158}
+html.day .dashboard-support-grid .health-label b{color:#333330}
+html.day .dashboard-support-grid .panel-foot{border-color:#dfdbd3}
+html.day .dashboard-support-grid .panel-foot span{color:#58585f}
+html.day .dashboard-support-grid .quick-action{
+ background:#f8f7f5;
+ border-color:#c7c0b2;
+ color:#353531;
+}
+html.day .dashboard-support-grid .quick-action:hover{
+ background:#eeece7;
+ border-color:#d4b991;
+}
+html.day .dashboard-support-grid .quick-action>span{
+ background:#b38a4d18;
+ color:#755724;
+}
+html.day .dashboard-support-grid .quick-action b{color:#353531}
+html.day .dashboard-support-grid .quick-action>svg{color:#70572e}
+html.day :focus-visible{outline:2px solid #c49a5b}
+html.day .calendar-day:focus-visible{outline:2px solid #c49a5b}
+html.day .vehicle-hero:after{border:1px solid #c49a5b22}
+html.day .overview-card:hover{border-color:#cbb59a;background:#f8f7f5}
+html.day .overview-card .panel-head{border-bottom:1px solid #dfdbd3}
+html.day .overview-record{border:1px solid #dfdbd3;background:#fefefe}
+html.day .overview-record b{color:#755724}
+html.day .overview-record span{color:#454b47}
+html.day .overview-record small{color:#58585f}
+html.day .overview-note{border-left:2px solid #c49a5b;background:#c49a5b0b}
+html.day .maintenance-priority.urgent{
+ color:#ab2b17;
+ background:#dc88791c;
+ border:1px solid #dc887955;
+}
+html.day .maintenance-priority.soon{
+ color:#78561c;
+ background:#c49a5b18;
+ border:1px solid #c49a5b55;
+}
+html.day .maintenance-priority.ok{
+ color:#346547;
+ background:#78b99a16;
+ border:1px solid #78b99a44;
+}
+html.day .maintenance-priority.none{
+ color:#58585f;
+ background:#96969818;
+ border:1px solid #9696983d;
+}
+html.day .vehicle-label-controls label{color:#765728}
+html.day .vehicle-label-controls select{background:#e6eeef;color:#292626;border:1px solid #cbb59a}
+html.day .vehicle-label-brand{border-bottom:1px solid #c49a5b}
+html.day .vehicle-label-brand strong{color:#17372a}
+html.day .vehicle-label-brand span{color:#80643d}
+html.day .vehicle-label-info small{color:#6b756f}
+html.day .vehicle-label-info strong{color:#17372a}
+html.day .vehicle-label-info b{color:#14221c}
+html.day .vehicle-label-info span{color:#536057}
+html.day .vehicle-label-footer{border-top:1px solid #c49a5b;color:#17372a}
+html.day .vehicle-batch-preview{background:#fefefe;border:1px solid #cbb59a}
+html.day .vehicle-batch-preview-head{color:#302f2c}
+html.day .vehicle-batch-print{background:#e8e8e4}
+html.day .vehicle-batch-info small{color:#6b756f}
+html.day .vehicle-batch-info strong{color:#17372a}
+html.day .vehicle-batch-info b{color:#14221c}
+html.day .vehicle-batch-info span{color:#536057}
+html.day .vehicle-batch-footer{border-top:1px solid #c49a5b;color:#17372a}
+html.day .language-select{
+  border:1px solid #c7c0b2;
+  background:#fefefe;
+  color:#32312e;
+}
+html.day .language-select:hover,html.day .language-select:focus-visible{border-color:#c49a5b}
+html.day .language-select option{background:#fefefe;color:#32312e}
+html.day .quote-editor,html.day .job-files{border:1px solid #c7c0b2}
+html.day .quote-head{color:#58585f}
+html.day .quote-line input,html.day .quote-link input,html.day .client-quote input,html.day .client-quote textarea{border:1px solid #c7c0b2;background:#fefefe;color:#292826}
+html.day .quote-state{border-left:3px solid #c49a5b}
+html.day .client-quote-head{color:#765728}
+html.day .closing-choice{border:1px solid #c7c0b2}html.day .dual-brand-mark{background:none;border:0;box-shadow:none}
+html.day .main-area{background:radial-gradient(ellipse at 85% 0,#3326141f 0,transparent 38%),#f3f2ef}
+html.day .stat-card,html.day .panel,html.day .module-card,html.day .overview-card,html.day .service-calendar{background:#fefefe;border-color:#dfdbd3}
+html.day .primary-btn{background:var(--metal);color:#17120c}html.day .primary-btn:hover{background:#e0b586}
+html.day .secondary-btn{background:#f8f7f5;border:1px solid #c7c0b2;color:#2c2b28}html.day .secondary-btn:hover{border-color:#b98a56}
+html.day .text-btn{color:#80511e}
+html.day .form-grid textarea,html.day .usage-field textarea{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}
+html.day .technician-check-item{border:1px solid #c7c0b2;background:#f3f2ef}
+html.day .technician-check-item svg{color:#2d6745}
+html.day .stage-track li{color:#585b5f}
+html.day .stage-track li:before{background:#eeece7}
+html.day .stage-track i{background:#f8f7f5;border:2px solid #c7c0b2}
+html.day .stage-track .done:before,html.day .stage-track .now:before{background:var(--metal)}
+html.day .stage-track .done i{background:#8b6b3d;border-color:#d6b98f;color:#fff}
+html.day .stage-track .now i{background:var(--metal);border-color:#f0d2ae;color:#17120c;box-shadow:0 0 0 5px #cf9f6830}
+html.day .stage-track .now{color:#1b1818}
+html.day .stage-track .stopped i{background:#e8d1cf;border-color:#e49a8c;color:#ae2b13;box-shadow:0 0 0 5px #e49a8c26}html.day .board-head p{color:#515458}
+html.day .board-turn{background:#cf9f6824;border:1px solid #cf9f6880;color:#815013}
+html.day .board-column{background:#f3f2ef;border:1px solid #dfdbd3}
+html.day .board-column h3,html.day .board-alert h3{color:#37383b}
+html.day .board-column h3 b{color:#80511e}
+html.day .board-car{border:1px solid #c7c0b2;border-left:4px solid #c7c0b2;background:#f8f7f5;color:#292826}
+html.day .board-car:hover{border-color:#cf9f68}
+html.day .board-car.yours{border-left-color:#cf9f68}html.day .board-car small{color:#515458}
+html.day .board-car em{color:#835116}
+html.day .board-alert{border:1px solid #ce9e97;background:#f1e6e4}
+html.day .board-alert .board-car{border-left-color:#e49a8c}
+html.day .login-brand small{color:#585b5f}
+html.day .login input{border:1px solid #c7c0b2;background:#fefefe;color:#1b1818}
+html.day .login-note{color:#515458}
+html.day .online-dot{background:#85c7a0}
+html.day .status.waiting{background:#eeece7;color:#455d7d}
+html.day .status.ready{background:#e2f3ed;color:#296644}
+html.day .topbar{background:#fefefe;border-bottom:1px solid #dfdbd3}
+html.day .brand{border:0;background:none}
+html.day .nav-item,html.day .nav-toggle{border:0;background:none;color:#37383b}
+html.day .nav-item:hover,html.day .nav-toggle:hover,html.day .nav-toggle[aria-expanded="true"]{background:#f8f7f5;color:#1b1818}
+html.day .nav-item.selected,html.day .nav-toggle.selected{background:#cf9f6822;color:#815013;box-shadow:inset 0 -2px #cf9f68}
+html.day .nav-menu{background:#f8f7f5;border:1px solid #c7c0b2;box-shadow:0 18px 50px #33261433}
+html.day .nav-menu .nav-item.selected{box-shadow:inset 3px 0 #cf9f68}
+html.day .user-menu p{border-bottom:1px solid #dfdbd3}html.day .user-menu p small{color:#515458}
+html.day .avatar{border:0}
+html.day .nav-item:focus-visible,html.day .nav-toggle:focus-visible,html.day .brand:focus-visible,html.day .avatar:focus-visible,html.day .vehicle-open:focus-visible{outline:2px solid #e0b586}
+html.day .vehicle-batch-toolbar{color:#414346}
+html.day .vehicle-card{border:1px solid #dfdbd3;background:linear-gradient(160deg,#f8f7f5,#fefefe)}
+html.day .vehicle-card:hover{border-color:#cf9f68}html.day .vehicle-card.picked{border-color:#cf9f68;box-shadow:0 0 0 1px #cf9f68}
+html.day .vehicle-open{border:0;background:none;color:#292826}
+html.day .vehicle-open b{color:#805019}html.day .vehicle-open small{color:#515458}
+html.day .vehicle-card dt{color:#515458}
+html.day .action-btn{border:1px solid #c7c0b2;background:#f8f7f5;color:#2c2b28}
+html.day .action-btn:hover{border-color:#cf9f68}html.day .action-btn.danger{color:#ab311c}
+@media(max-width:900px){
+ html.day .main-nav{background:#fefefe;border-top:1px solid #c7c0b2}
+ html.day .main-nav>.nav-group>button{box-shadow:none}
+}
+html.day .bell{border:1px solid #c7c0b2;background:#f8f7f5;color:#31302d}
+html.day .bell:hover,html.day .bell[aria-expanded="true"]{border-color:#cf9f68}
+html.day .bell.busy{border-color:#cf9f68;color:#815013;background:#cf9f6822}
+html.day .bell.ringing{background:var(--metal);color:#17120c;border-color:#f0d2ae}
+html.day .notification-count{background:#c8493c;color:#fff;border:2px solid #dfdbd3}
+html.day .notification-menu{background:#f8f7f5;border:1px solid #c8b59d;box-shadow:0 18px 50px #f3f2efbb}
+html.day .notification-head{border-bottom:1px solid #dfdbd3}
+html.day .notification-list h4{color:#515458}
+html.day .notification-row{border:0;border-left:4px solid transparent;background:none;color:#343330}
+html.day .notification-row:hover{background:#eeece7}html.day .notification-row b{color:#805019}html.day .notification-row small{color:#515458}
+html.day .notification-row.mine{border-left-color:#d6b98f}html.day .notification-row.new{background:#cf9f6824;border-left-color:#f0c48f}
+html.day .notification-list .empty-note{color:#515458}
+html.day .spotlight{outline:3px solid #f0c48f!important;box-shadow:0 0 0 12px #cf9f6830!important}
+html.day .parts-panel{border:1px solid #c7c0b2;background:#fefefe}
+html.day .parts-panel.on{border-color:#cf9f68;background:#f1ebe4}html.day .parts-panel p{color:#3c3e41}
+html.day .form-grid small{color:#515458}
+html.day .visit-line{color:#805019}
+html.day .undated{border:1px solid #cf9f68;background:#f1ebe4}
+html.day .order-backdrop{background:#33261433}
+html.day .order-head{background:#f8f7f5;border-bottom:1px solid #dfdbd3}
+html.day .order-head h2{color:#805019}html.day .order-head h2 small{color:#37383b}
+html.day .next-step{border-left:4px solid #cf9f68;background:#f1ebe4}html.day .next-step b{color:#805019}
+html.day .order-section{border:1px solid #dfdbd3}html.day .order-facts dt{color:#515458}
+html.day .order-cancel{color:#ab311c}html.day .modal-head{background:inherit;border-bottom:1px solid #dfdbd3}
+html.day .modal .icon-btn{color:#37383b}
+html.day .inspections h1 small{color:#37383b}
+html.day .segments{border:1px solid #dfdbd3;background:#fefefe}
+html.day .segments button{border:0;background:none;color:#37383b}
+html.day .segments button[aria-pressed="true"]{background:#cf9f6826;color:#815013}html.day .segments b{color:#805019}
+html.day .inspection-card h2{color:#805019}html.day .inspection-card small{color:#515458}
+html.day .inspections input:not([type=checkbox]):not([type=file]),html.day .inspections select,html.day .inspections textarea{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}
+html.day .inspection-head{background:#fefefef5;border-bottom:1px solid #dfdbd3}
+html.day .inspection-progress{color:#3c3e41}html.day .inspection-progress b{color:#ab311c}
+html.day .inspection-progress progress{border:0;background:#eeece7}
+html.day .inspection-progress progress::-webkit-progress-bar{background:#eeece7}html.day .inspection-progress progress::-webkit-progress-value{background:#cf9f68}
+html.day .count{background:#eeece7;color:#37383b}html.day .count.full{background:#e2f3ed;color:#296644}
+html.day .file-line{color:#805019}
+html.day .report-box{border:1px solid #cf9f68;background:#f1ebe4}html.day .line-list li{border-bottom:1px solid #dfdbd3}html.day .line-list b{color:#805019}html.day .point{border-top:1px solid #dfdbd3}
+html.day .choices{border:1px solid #c7c0b2}
+html.day .choices button{border:0;border-left:1px solid #c7c0b2;background:#f8f7f5;color:#37383b}html.day .choices button:first-child{border-left:0}
+html.day .choices button:hover:not(:disabled){background:#eeece7}html.day .choices button:disabled:not([aria-pressed="true"]){color:#585b5f}
+html.day .choices .ok[aria-pressed="true"]{background:#c7f0dc;color:#1b1818}html.day .choices .defect[aria-pressed="true"]{background:#a8443a;color:#fff}html.day .choices .na[aria-pressed="true"]{background:#5b5d61;color:#1b1818}
+html.day .defect-fields{border-left:4px solid #c8574b;background:#f1e6e4}
+html.day .inspection-send{border:1px solid #c8b59d;background:#f8f7f5;box-shadow:0 12px 30px #33261433}html.day .technician-card h3{color:#3c3e41}html.day .technician-head h2{color:#805019}html.day .technician-facts div{border:1px solid #dfdbd3;background:#fefefe}
+html.day .technician-facts dt{color:#515458}html.day .technician-facts .alert{border-color:#c8574b;background:#f1e6e4}html.day .technician-facts .alert dd{color:#ab311c}html.day .technician-jobs button{border:1px solid #dfdbd3;background:#fefefe;color:#292826}
+html.day .technician-jobs button:hover{border-color:#cf9f68}html.day .technician-jobs b{color:#805019}html.day .technician-jobs small{color:#515458}html.day .technician-jobs .late{color:#ab311c}
+html.day .job-progress progress{border:0;background:#eeece7}html.day .job-progress progress::-webkit-progress-bar{background:#eeece7}html.day .job-progress progress::-webkit-progress-value{background:#cf9f68}html.day .technician-card .line-list small{color:#515458}
+html.day .order-body input[type=number]{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}
+html.day .choices .watch[aria-pressed="true"]{background:#a87a2c;color:#fff}
+html.day .defect-fields{border-left-color:#c7c0b2;background:#fefefe}html.day .defect-fields.defect{border-left-color:#c8574b;background:#f1e6e4}html.day .defect-fields.watch{border-left-color:#d9a441;background:#f1ebe4}html.day .point-photos img{border:1px solid #c7c0b2}
+html.day .job-checklist .point:first-child{border-top:0}html.day .job-checklist .needed{border-color:#c8574b!important}html.day .tick-list li>b{color:#296644}html.day .tick-list .problem>b{color:#ab311c}html.day .tick-list .na{color:#515458}html.day .tick-note{color:#805019}
+html.day .inspection-card .late{color:#ab311c}html.day .inspection-card.next{border-color:#cf9f68;background:#efebe6}html.day .inspection-card em{color:#805019}
+html.day .start-job{border:1px solid #cf9f68;background:#f1ebe4}html.day .job-vehicle div{border-bottom:1px solid #dfdbd3}html.day .job-vehicle dt{color:#515458}html.day .inspection-side .line-list small{color:#515458}html.day .inspection-send>span b{color:#ab311c}
+@media(max-width:700px){html.day .point .choices button{border-left:0}}
+html.day .need-row{border-top:1px solid #dfdbd3}
+html.day .need-row small{color:#515458}html.day .delivery-date small{color:#515458}html.day .part-counts div{border:1px solid #dfdbd3;background:#fefefe}html.day .part-counts dt{color:#515458}html.day .part-codes code{border:1px solid #c7c0b2;background:#fefefe}
+html.day .stock-box{border:1px solid #dfdbd3}
+html.day .movements li>b{color:#296644}html.day .movements li>b.minus{color:#ab311c}html.day .movements small{color:#515458}html.day .job-parts small{color:#515458}html.day .part-add input{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .scan-gate>svg{color:#7a5224}
+html.day .scan-state{color:#414346}html.day .driver-report-list li{border:1px solid #dfdbd3;border-left:3px solid #cf9f68;background:#fefefe}html.day .driver-report-list li.handled{border-left-color:#c7c0b2}html.day .driver-report-list small{color:#515458}html.day .driver-report-list a{color:#7a5224}html.day .report-actions select{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .driver-form fieldset{border:0}
+html.day .drive-choice button{border:1px solid #c7c0b2;background:#fefefe;color:#292826}html.day .drive-choice .yes[aria-pressed=true]{background:#c5f2dd;border-color:#8cd9b4}html.day .drive-choice .no[aria-pressed=true]{background:#a8433a;border-color:#d0675d}html.day .staff-link a{color:#7a5224}
+html.day .vehicle-open b{color:#292826}html.day .plan-head h2 small{color:var(--muted)}
+html.day .plan-state{border:1px solid currentColor}
+html.day .plan-state.good{color:#2f6544}html.day .plan-state.wait{color:#805019}html.day .plan-state.bad{color:#b32414}html.day .plan-state.off{color:#515458}
+html.day .plan-card{border:1px solid #dfdbd3;background:#fefefe;color:inherit}
+html.day .plan-card:hover,html.day .plan-card:focus-visible{border-color:#cf9f68}html.day .plan-card small{color:var(--muted)}html.day .plan-card .late{color:#b32414}
+html.day .plan-ask{border:1px dashed #c7c0b2}
+html.day .plan-page select,html.day .plan-page input:not([type=checkbox]),html.day .service-link textarea{border:1px solid #c7c0b2;background:#fefefe;color:#292826}html.day .plan-row{border:1px solid #dfdbd3;background:#fefefe}html.day .plan-fields label{color:#3c3e41}
+html.day .plan-next{color:#515458}html.day .plan-error{color:#b32414}html.day .service-link small{color:var(--muted)}
+html.day .client-visit{border:1px solid #cf9f68;background:#f1ebe4}html.day .client-quote summary{color:#805019}
+html.day .login-text{color:#414346}html.day .login .login-switch{color:#7a5224}html.day .login .form-error{color:#b32514}html.day .staff li small{color:#515458}
+html.day .staff li input,html.day .staff li select{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .sent-list details{border:1px solid #dfdbd3;background:#fefefe}html.day .sent-list details[open],html.day .sent-list details:hover{border-color:#cf9f68}html.day .sent-list summary:focus-visible{outline:2px solid #e0b586}
+html.day .sent-list summary b{color:#805019}html.day .sent-list summary b.plain{color:#292826}html.day .sent-list summary small{color:#515458}
+html.day .sent-detail{border-top:1px solid #dfdbd3}html.day .sent-detail p{color:#414346}html.day .sent-detail blockquote{border-left:2px solid #c49a5b;background:#c49a5b0b}
+html.day .status.archived{background:#eeece7;color:#515458}html.day .customer-plates span,html.day .timeline-plate{border:1px solid #c7c0b2}html.day .customer-cars button{border:1px solid #dfdbd3;background:#fefefe;color:#292826}html.day .customer-cars button:hover{border-color:#cf9f68}html.day .customer-cars small{color:#515458}html.day .contact-form select,html.day .contact-form input{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .timeline li{border-left:2px solid #dfdbd3}html.day .timeline li:before{background:#cf9f68}html.day .timeline li.ready:before{background:#78b99a}html.day .timeline li.attention:before{background:#dc8879}
+html.day .timeline time{color:#515458}html.day .timeline p{color:#414346}html.day .usage-conditions{border:0}
+html.day .usage-total{border:1px solid #dfdbd3;background:#fefefe}html.day .usage-total b{color:#805019}html.day .usage-result ul{border-top:1px solid #dfdbd3}html.day .usage-result li{border-bottom:1px solid #dfdbd3}html.day .usage-result li span{color:#3c3e41}html.day .usage-result small{color:#805019}
+html.day .plan-frequency{color:#3c3e41}html.day .plan-levels fieldset{border:1px solid #dfdbd3}html.day .plan-levels legend{color:#805019}html.day .plan-levels label{color:#3c3e41}
+html.day .phase{border:1px solid #dfdbd3;background:#fefefe}html.day .phase blockquote{border-left:2px solid #c49a5b}
+html.day .sent-list .versions{border:0;background:none}html.day .sent-list .versions summary{color:#805019}html.day .visit-note textarea{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}
+html.day .modal>.visit-cars{border:1px solid #dfdbd3}html.day .visit-cars>div input[type=number]{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .client-quote .phase.answer{border-color:#cf9f68}
+html.day .request-row{border-top:1px solid #dfdbd3}html.day .request-part small{color:#515458}
+html.day .parts-first{border:1px solid #d8b88d;background:#f1ece4}html.day .pay-owed b{color:#805019}html.day .charge-list time{color:#515458}html.day .charge-sums dt{color:#515458}
+html.day .pay-form input,html.day .pay-form select,html.day .access-form input,html.day .client-space select{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .access-row{border-bottom:1px solid #dfdbd3}html.day .access-row small{color:#515458}html.day .client-item summary small{color:#515458}html.day .visit-saving b{color:#7a5224}html.day .visit-timeline>li{border-left:2px solid #c3b4a2}html.day .visit-timeline>li::before{background:#cf9f68}html.day .visit-day span{color:var(--muted)}html.day .visit-day strong{color:#805019}html.day .visit-work li{border:1px solid #dfdbd3;background:#fefefe}html.day .visit-work small{color:var(--muted)}
+html.day .lapping{border:0;background:none}
+html.day .theme-button{border:1px solid #c7c0b2;background:#f8f7f5;color:#31302d}html.day .theme-button:hover{border-color:#cf9f68}
+

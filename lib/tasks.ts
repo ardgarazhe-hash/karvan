@@ -170,11 +170,12 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
 /** The next steps of every job, checked again every 20 seconds and when the window is opened. */
 export function useTasks(role: string | null, section: string, services: Alert[]) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [checkedAt, setCheckedAt] = useState(0); // the last time the database answered
   const active = !!role && role !== 'viewer';
   const refresh = useCallback(async () => {
     if (!active || !supabase) return;
     const next = await loadTasks(role !== 'technician').catch(() => null);
-    if (next) setTasks(next);
+    if (next) { setTasks(next); setCheckedAt(Date.now()); }
   }, [active, role]);
   useEffect(() => { void refresh(); }, [refresh, section]);
   useEffect(() => {
@@ -189,5 +190,5 @@ export function useTasks(role: string | null, section: string, services: Alert[]
     const late = a.kind.includes('overdue');
     return { key: `service:${a.key}:${late}`, vehicleId: '', plate: a.plate, step: late ? 'service_overdue' : 'service_soon', detail: a.text, mine: late, ring: late, target: { kind: 'plans', id: a.vehicleId || '' } };
   }))], [tasks, services, role]);
-  return { tasks: all, refresh };
+  return { tasks: all, refresh, checkedAt };
 }

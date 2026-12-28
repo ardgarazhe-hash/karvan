@@ -14,7 +14,7 @@ It covers:
 
 How to apply it:
 - Every new text needs both languages, added at the same time: `sq ? 'Ruaj' : 'Save'`.
-- Users choose the language from a dropdown with two options, **Shqip** and **English** (`components/LanguageSelect.tsx`). It must be on the login page, in the top bar and on the circular dashboard. Always reuse this component.
+- Users choose the language from a dropdown with two options, **Shqip** and **English** (`components/LanguageSelect.tsx`). It must be on the login page and in the top bar. Always reuse this component.
 - The current language comes from `useLang()` in `lib/language.ts`. It is remembered in the browser. Don't create a separate language state.
 - Show errors with `sayError(message, lang)`. Add each new database or `lib/db.ts` message to the `messages` table in `lib/language.ts`.
 - Show built-in content stored in Albanian (inspection points, automatic orders) with `say(text, lang)`, and add new entries to the `content` table.
@@ -65,6 +65,9 @@ Work order statuses:
 
 - Brand colours: antique bronze `#8B6B3D` (lighter `#cf9f68` for text), graphite `#1A1A1A`, titanium `#A7A9AC`. Always use the `Logo` component.
 - Text on screen is at least 12px, and normal text 15–16px. Printed labels have their own sizes.
+- Colours in `globals.css` are the night version. `npm run theme` writes the day version (it also runs before `dev` and `build`). For a colour that must differ by day, add a rule that starts with `html.day` to `globals.css`. In `style={{…}}` use `var(--ink)`, `var(--warn)`, `var(--danger)`, not colour codes. The track, the login scene and printed labels keep their own colours (`KEEP` in the script).
+- The pictures in `public/scene` were rendered from the 3D model in `scripts/scene` (needs `three` 0.170 in a folder of its own, not in this project). `lib/circuit.json` holds the lane positions of exactly these pictures: a new picture needs new positions.
+- The idle screen can be seen by visitors: never show amounts, or names of clients and suppliers there.
 - Slogan: "Lëvizja nuk ndalet." / "Movement never stops."
 
 ## 2. Running the app
@@ -89,7 +92,7 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | Path | Contents |
 |---|---|
 | `app/page.tsx` | Main app: dashboard, vehicle cards, QR labels, service calendar |
-| `app/login/page.tsx`, `components/AccountPage.tsx` | Login and forgotten password; the page around all account forms |
+| `app/login/page.tsx`, `components/AccountPage.tsx` | Login and forgotten password; the page around all account forms, with the KARVAN vans on the road |
 | `app/reset-password/page.tsx` | New password, from the email link or from Settings |
 | `app/join/[token]/page.tsx` | Invited staff choose a password and join, without an account |
 | `components/Staff.tsx` | Settings: staff accounts, invitations, roles and access |
@@ -108,7 +111,7 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/Bell.tsx`, `lib/tasks.ts` | Notifications: the next step of every job, with sound. Each one opens the exact panel through `Target` |
 | `components/PartsPause.tsx` | Pause for parts and the second visit |
 | `components/WorkshopBoard.tsx` | Dashboard board: where every vehicle is, and which ones wait for the admin |
-| `components/Logo.tsx`, `app/icon.svg`, `public/karvan-hero.webp` | KARVAN logo, browser icon and login photo |
+| `components/Logo.tsx`, `app/icon.svg` | KARVAN logo and browser icon |
 | `components/RepairGuides.tsx` | Repair guide editor (admin) |
 | `app/quote/[token]/page.tsx` | Client's quote page, opened without an account |
 | `components/MaintenancePlans.tsx` | Maintenance plans of the vehicles, and the parts database (how often each part is changed) they are made from |
@@ -133,7 +136,12 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/ClientAccess.tsx` | Customer profile: invites the client to their own space, removes access |
 | `app/client/page.tsx` | The client's own space, behind a password: quotes, payments, finished work, next service |
 | `components/Extras.tsx` | Vehicle archive, order costs and client confirmation |
-| `components/CircularCommandCenter.tsx` | Circular dashboard |
+| `components/Track.tsx`, `components/Circuit.tsx`, `lib/circuit.json` | Dashboard as a race track: each sector is a step of a job, stopped vehicles stand in the pit lane, vehicles in service drive laps. Also the idle screen (`idle`) |
+| `components/Ticker.tsx`, `lib/updates.ts` | The ribbon under the track: main numbers and the events of the last 7 days |
+| `components/Screensaver.tsx` | Shows the track after a time without activity (admins only, time in Settings), or full screen for a screen on the wall |
+| `components/ThemeButton.tsx`, `lib/theme.ts`, `lib/theme-script.ts` | Day and night colours: automatic (day from 7 to 19), or chosen |
+| `scripts/day-theme.mjs`, `app/day.css` | Writes the day colours from `globals.css`. Never edit `day.css` |
+| `public/scene/` | Pictures of the circuit, the vans and the login page |
 | `components/LanguageSelect.tsx` | Language dropdown: Shqip / English |
 | `lib/db.ts` | Most data loading and saving |
 | `lib/rows.ts` | `allRows`: loads a whole list, past the limit of 1000 rows per request |

@@ -558,7 +558,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
                 <div>
                   <strong>{sq ? 'Gjetjet nga inspektimi:' : 'Inspection findings:'}</strong>
                   {findingsLoading ? <p>{sq ? 'Duke ngarkuar...' : 'Loading...'}</p> : null}
-                  {findingsError ? <p style={{ color: '#d66' }}>{sayError(findingsError, lang)}</p> : null}
+                  {findingsError ? <p style={{ color: 'var(--danger)' }}>{sayError(findingsError, lang)}</p> : null}
                   {!findingsLoading && !findingsError && inspectionFindings.length === 0 ? <p>{sq ? 'Nuk u gjetën defekte të lidhura.' : 'No linked defects found.'}</p> : null}
                   <ul>
                     {inspectionFindings.map(finding => (

@@ -16,7 +16,8 @@ import { useTasks, type Target } from '@/lib/tasks';
 import { spotlight } from '@/lib/focus';
 import TechnicianWorkOrders from '@/components/TechnicianWorkOrders';
 import WorkOrders from '@/components/WorkOrders';
-import CircularCommandCenter from '@/components/CircularCommandCenter';
+import Track from '@/components/Track';
+import Screensaver, { useScreensaver } from '@/components/Screensaver';
 
 import Technicians from '@/components/Technicians';
 import Stock from '@/components/Stock';
@@ -76,7 +77,7 @@ export default function Home(){
   })();
   return ()=>{alive=false};
  },[]);
- const [lang]=useLang(); const t=copy[lang]; const [section,setSection]=useState('dashboard'); const [commandMode,setMode]=useState(true); const setCommandMode=(on:boolean)=>{setMode(on);try{localStorage.setItem('karvan-dashboard',on?'circular':'classic')}catch{}}; useEffect(()=>{try{if(localStorage.getItem('karvan-dashboard')==='classic')setMode(false)}catch{}},[]); const [maintenanceView,setMaintenanceView]=useState<'history'|'plans'>('history'); const {vehicles,customers,loaded,add:dbAdd,update:dbUpdate,archive:dbArchive,reload:reloadVehicles}=useVehicles(); const al=useAlerts(vehicles,section); const activeVehicles=vehicles.filter(v=>v.status!=="Archived"); const fleetTotal=activeVehicles.length; const ok=activeVehicles.filter(v=>v.status==="Operational").length; const maintenanceVehicles=activeVehicles.filter(v=>v.status==="Maintenance").length; const attentionVehicles=activeVehicles.filter(v=>v.status==="Attention").length; const due=al.overdue+al.soon; const att=al.faultVehicles; const [today,setToday]=useState(''); useEffect(()=>{setToday(dateText(new Date(),lang,'full'))},[lang]); const [query,setQuery]=useState(''); const [showAdd,setShowAdd]=useState(false); const [notice,setNotice]=useState(''); 
+ const [lang]=useLang(); const t=copy[lang]; const [section,setSection]=useState('dashboard'); const [commandMode,setMode]=useState(true); const setCommandMode=(on:boolean)=>{setMode(on);try{localStorage.setItem('karvan-dashboard',on?'circular':'classic')}catch{}}; useEffect(()=>{try{if(localStorage.getItem('karvan-dashboard')==='classic')setMode(false)}catch{}},[]); const [maintenanceView,setMaintenanceView]=useState<'history'|'plans'>('history'); const {vehicles,customers,loaded,add:dbAdd,update:dbUpdate,archive:dbArchive,reload:reloadVehicles}=useVehicles(); const saver=useScreensaver(role==='owner'||role==='admin'); const al=useAlerts(vehicles,saver.mode?'dashboard':section); const activeVehicles=vehicles.filter(v=>v.status!=="Archived"); const fleetTotal=activeVehicles.length; const ok=activeVehicles.filter(v=>v.status==="Operational").length; const maintenanceVehicles=activeVehicles.filter(v=>v.status==="Maintenance").length; const attentionVehicles=activeVehicles.filter(v=>v.status==="Attention").length; const due=al.overdue+al.soon; const att=al.faultVehicles; const [today,setToday]=useState(''); useEffect(()=>{setToday(dateText(new Date(),lang,'full'))},[lang]); const [query,setQuery]=useState(''); const [showAdd,setShowAdd]=useState(false); const [notice,setNotice]=useState(''); 
  const [form,setForm]=useState({plate:'',make:'',model:'',year:'2022',engine:'',km:'0',customer:'',vin:'',usage_category:'CITY',color:'',fuel:''}); const [editingId,setEditingId]=useState<string|null>(null); const [showArchived,setShowArchived]=useState(false); const [openedVehicle,setSelectedVehicle]=useState<Vehicle|null>(null);
  // Always show the latest data, also after an edit or an automatic update.
  const selectedVehicle=openedVehicle&&(vehicles.find(v=>v.id===openedVehicle.id)||openedVehicle);
@@ -130,7 +131,7 @@ export default function Home(){
  const saveEdit=async()=>{if(!editingId)return;if(!form.plate||!form.make||!form.model){setNotice(lang==='sq'?'Plotëso targën, markën dhe modelin.':'Please enter plate, make and model.');return;}const err=await dbUpdate(editingId,{plate:form.plate,make:form.make,model:form.model,year:Number(form.year)||2022,engine:form.engine,km:Number(form.km)||0,next:'',customer:form.customer,vin:form.vin,usage_category:form.usage_category as Vehicle['usage_category'],color:form.color,fuel:form.fuel});if(err){setNotice(err);return;}setShowAdd(false);setEditingId(null);setNotice(lang==='sq'?'Automjeti u përditësua.':'Vehicle updated.');};
  const archiveVehicle=async(id:string|number)=>{if(!window.confirm(lang==='sq'?'Të arkivohet ky automjet?':'Archive this vehicle?'))return;const err=await dbArchive(String(id));setNotice(err|| (lang==='sq'?'Automjeti u arkivua.':'Vehicle archived.'));};
  const restoreVehicle=async(v:Vehicle)=>{const err=await dbUpdate(String(v.id),{plate:v.plate,make:v.make,model:v.model,year:v.year,engine:v.engine,km:v.km,status:'Operational',next:v.next,customer:v.customer==='Unassigned'?'':v.customer,vin:v.vin,usage_category:v.usage_category||'CITY'});setNotice(err|| (lang==='sq'?'Automjeti u rikthye.':'Vehicle restored.'));};
- const {tasks,refresh:refreshTasks}=useTasks(role,section,al.items);
+ const {tasks,refresh:refreshTasks,checkedAt}=useTasks(role,section,al.items);
  // A step changed, for example the client accepted: the vehicles show it at the same moment as the bell.
  const taskKeys=tasks?.map(x=>x.key).join();
  useEffect(()=>{if(taskKeys!==undefined)void reloadVehicles();},[taskKeys,reloadVehicles]);
@@ -156,33 +157,27 @@ export default function Home(){
  };
  const nextTask=(id:string|number)=>{const own=(tasks||[]).filter(x=>x.vehicleId===String(id));return own.find(x=>x.mine)||own[0];};
  const jobProps={target,onTargetDone:()=>setTarget(null),onChanged:()=>{void refreshTasks();void reloadVehicles();}};
+ const openVehicle=(v:Vehicle)=>{const next=nextTask(v.id);if(next)openTarget(next.target);else{setSelectedVehicle(v);setSection('vehicles')}};
+ // The same view is the dashboard and the screen after a time without activity.
+ const trackProps={vehicles,loaded,tasks,checkedAt,alerts:al.items,onOpen:openTarget,onVehicle:openVehicle,onReload:()=>void reloadVehicles(),
+  onSection:(key:string)=>{if(key==='plans'){setMaintenanceView('plans');setSection('maintenance')}else{setSelectedVehicle(null);setSection(key)}}};
  const bell=<Bell key={role||''} tasks={tasks} account={`${role}-${profileName}`} onOpen={openTarget}/>;
  const title=(key:string)=>key==='inspections'?(lang==='sq'?'Inspektimet':'Inspections'):key==='guides'?(lang==='sq'?'Udhëzuesi i riparimit':'Repair guide'):t[key as keyof typeof t]||key;
 
- if(profileLoading) return <main className={`shell ${section==='dashboard'&&role!=='technician'&&commandMode?'dual-orbit-shell':''}`}><div style={{margin:"auto",color:"#c49a55"}}>KARVAN — {lang==="sq"?"Po verifikohet profili...":"Checking your profile..."}</div></main>;
+ if(profileLoading) return <main className="shell"><div style={{margin:"auto",color:"var(--bronze)"}}>KARVAN — {lang==="sq"?"Po verifikohet profili...":"Checking your profile..."}</div></main>;
 
- if(profileError) return <main className={`shell ${section==='dashboard'&&role!=='technician'&&commandMode?'dual-orbit-shell':''}`}><div style={{margin:"auto",padding:30,color:"#fff"}}><h2>{lang==="sq"?"Qasja nuk u verifikua":"Access could not be verified"}</h2><p>{sayError(profileError,lang)}</p><button onClick={()=>{if(supabase) supabase.auth.signOut().then(()=>window.location.assign('/login')); else window.location.assign('/login')}}>{lang==="sq"?"Dil nga llogaria":"Sign out"}</button></div></main>;
+ if(profileError) return <main className="shell"><div style={{margin:"auto",padding:30,color:"var(--ink)"}}><h2>{lang==="sq"?"Qasja nuk u verifikua":"Access could not be verified"}</h2><p>{sayError(profileError,lang)}</p><button onClick={()=>{if(supabase) supabase.auth.signOut().then(()=>window.location.assign('/login')); else window.location.assign('/login')}}>{lang==="sq"?"Dil nga llogaria":"Sign out"}</button></div></main>;
 
- if(role!=='owner' && role!=='admin' && role!=='technician') return <main className={`shell ${section==='dashboard'&&role!=='technician'&&commandMode?'dual-orbit-shell':''}`}><div style={{margin:"auto",color:"#fff"}}>{lang==="sq"?"Roli nuk ka leje për këtë aplikacion.":"Your role does not have access to this application."}</div></main>;
+ if(role!=='owner' && role!=='admin' && role!=='technician') return <main className="shell"><div style={{margin:"auto",color:"var(--ink)"}}>{lang==="sq"?"Roli nuk ka leje për këtë aplikacion.":"Your role does not have access to this application."}</div></main>;
 
- return <main className={`shell ${section==='dashboard'&&role!=='technician'&&commandMode?'dual-orbit-shell':''}`}>
+ return <main className="shell">
 <section className="main-area">
-      {!(section==='dashboard'&&role!=='technician'&&commandMode)&&<>
-<TopNav groups={visibleNavGroups} section={section} title={title} name={profileName} role={role} onLanguage={()=>setNotice('')} onGo={key=>{if(key==="maintenance")setMaintenanceView("history");setSelectedVehicle(null);setTarget(null);setScannedId('');setCustomerId('');setSection(key)}}>{bell}</TopNav></>}
+<TopNav groups={visibleNavGroups} section={section} title={title} name={profileName} role={role} onLanguage={()=>setNotice('')} onGo={key=>{if(key==="maintenance")setMaintenanceView("history");setSelectedVehicle(null);setTarget(null);setScannedId('');setCustomerId('');setSection(key)}}>{bell}</TopNav>
 
    <div className="content">
     {notice&&<div className="notice">{sayError(notice,lang)}<button onClick={()=>setNotice('')}><X size={14}/></button></div>}
-    {section==='dashboard'&&role!=='technician'&&commandMode&&<CircularCommandCenter
- lang={lang}
- total={fleetTotal}
- operational={ok}
- due={due}
- orders={al.items.filter(a=>a.kind==="order").length}
- attention={att}
- onNavigate={(target)=>{if(target==="maintenance")setMaintenanceView("history");setSection(target)}}
- onAddVehicle={()=>{setSection('vehicles');setShowAdd(true)}}
- onClassicView={()=>setCommandMode(false)}
->{bell}</CircularCommandCenter>}
+    {section==='dashboard'&&role!=='technician'&&commandMode&&!saver.mode&&<Track {...trackProps} onAdd={()=>{setSection('vehicles');setShowAdd(true)}} onClassic={()=>setCommandMode(false)} onFullScreen={saver.start}/>}
+    {saver.mode&&<Screensaver mode={saver.mode} onClose={saver.stop}><Track {...trackProps} idle/></Screensaver>}
 {section==='dashboard'&&role!=='technician'&&!commandMode&&<>
      <div className="page-heading dashboard-heading">
       <div>
@@ -191,13 +186,13 @@ export default function Home(){
        <p>{lang==='sq'?'Qendra e kontrollit teknik dhe operacional të flotës.':'Fleet technical and operations center.'}</p>
       </div>
       <button className="secondary-btn" onClick={()=>setCommandMode(true)}>
-       {lang==='sq'?'Qendra rrethore':'Circular command center'}
+       {lang==='sq'?'Pamja e pistës':'Track view'}
       </button>      <button className="primary-btn" onClick={()=>{setSection('vehicles');setShowAdd(true)}}>
        <Plus size={17}/>{t.addVehicle}
       </button>
      </div>
 
-     <WorkshopBoard vehicles={vehicles} tasks={tasks} onOpen={v=>{const next=nextTask(v.id);if(next)openTarget(next.target);else{setSelectedVehicle(v);setSection("vehicles")}}}/>
+     <WorkshopBoard vehicles={vehicles} tasks={tasks} onOpen={openVehicle}/>
 
      <div className="stat-grid dashboard-kpis">
       <Stat icon={<Truck/>} label={t.totalVehicles} value={String(fleetTotal).padStart(2,'0')} delta=""/>
@@ -263,7 +258,7 @@ export default function Home(){
    </div>
    <footer><span>© 2026 KARVAN Fleet Control</span><span><i className="online-dot"/> {lang==='sq'?'Sistemi aktiv':'System active'} · v1.0.0</span></footer>
   </section>
-  {showAdd&&role!=='technician'&&<div className="modal-backdrop" onClick={()=>setShowAdd(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">{lang==="sq"?"REGJISTRI I FLOTËS":"FLEET DATABASE"}</div><h2>{editingId?(lang==="sq"?"Ndrysho automjetin":"Edit vehicle"):t.addVehicle}</h2></div><button className="icon-btn" onClick={()=>setShowAdd(false)}><X/></button></div><div className="form-grid">{([['plate',t.plate],['make',lang==='sq'?'Marka':'Make'],['model',lang==='sq'?'Modeli':'Model'],['year',t.year],['engine',t.engine],['km',t.mileage],['customer',t.customer],['vin',t.vin]] as const).map(([key,label])=><label key={key}>{label}<input value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})} placeholder={label} list={key==='customer'?'customer-names':undefined}/>{key==='customer'&&form.customer.trim()&&!customers.some(c=>customerKey(c)===customerKey(form.customer))&&<small>{lang==='sq'?'Klient i ri: do të shtohet kur të ruani.':'New customer: will be added when you save.'}</small>}</label>)}<datalist id="customer-names">{customers.map(c=><option key={c} value={c}/>)}</datalist></div><ColorPicker value={form.color} onChange={color=>setForm({...form,color})}/><label className="usage-field">{lang==='sq'?'Karburanti':'Fuel'}<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option value="">{lang==='sq'?'Zgjidh karburantin':'Select the fuel'}</option>{fuels.map(x=><option key={x} value={x}>{fuelText(x,lang)}</option>)}</select></label><label className="usage-field">{lang==='sq'?'Kategoria e përdorimit':'Usage category'}<select value={form.usage_category} onChange={e=>setForm({...form,usage_category:e.target.value as Vehicle['usage_category']})}><option value="CITY">{usageText("CITY",lang)}</option><option value="HIGHWAY">{usageText("HIGHWAY",lang)}</option><option value="FULL LOAD">{usageText("FULL LOAD",lang)}</option></select></label>{!editingId&&<label className="usage-field">{lang==='sq'?'Tekniku për inspektimin fillestar':'Technician for the first inspection'}<select value={technicianId} onChange={e=>setTechnicianId(e.target.value)}><option value="">{technicians.length?(lang==='sq'?'Zgjidh teknikun':'Select technician'):(lang==='sq'?'Nuk ka teknik aktiv':'No active technician')}</option>{technicians.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>}{notice&&<p style={{color:'#b42318',margin:'12px 0 0'}}>{sayError(notice,lang)}</p>}<div className="modal-actions"><button className="secondary-btn" onClick={()=>setShowAdd(false)}>{t.cancel}</button><button className="primary-btn" onClick={editingId?saveEdit:addVehicle}>{t.save} {lang==='sq'?'automjetin':'vehicle'}</button></div></div></div>}
+  {showAdd&&role!=='technician'&&<div className="modal-backdrop" onClick={()=>setShowAdd(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">{lang==="sq"?"REGJISTRI I FLOTËS":"FLEET DATABASE"}</div><h2>{editingId?(lang==="sq"?"Ndrysho automjetin":"Edit vehicle"):t.addVehicle}</h2></div><button className="icon-btn" onClick={()=>setShowAdd(false)}><X/></button></div><div className="form-grid">{([['plate',t.plate],['make',lang==='sq'?'Marka':'Make'],['model',lang==='sq'?'Modeli':'Model'],['year',t.year],['engine',t.engine],['km',t.mileage],['customer',t.customer],['vin',t.vin]] as const).map(([key,label])=><label key={key}>{label}<input value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})} placeholder={label} list={key==='customer'?'customer-names':undefined}/>{key==='customer'&&form.customer.trim()&&!customers.some(c=>customerKey(c)===customerKey(form.customer))&&<small>{lang==='sq'?'Klient i ri: do të shtohet kur të ruani.':'New customer: will be added when you save.'}</small>}</label>)}<datalist id="customer-names">{customers.map(c=><option key={c} value={c}/>)}</datalist></div><ColorPicker value={form.color} onChange={color=>setForm({...form,color})}/><label className="usage-field">{lang==='sq'?'Karburanti':'Fuel'}<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option value="">{lang==='sq'?'Zgjidh karburantin':'Select the fuel'}</option>{fuels.map(x=><option key={x} value={x}>{fuelText(x,lang)}</option>)}</select></label><label className="usage-field">{lang==='sq'?'Kategoria e përdorimit':'Usage category'}<select value={form.usage_category} onChange={e=>setForm({...form,usage_category:e.target.value as Vehicle['usage_category']})}><option value="CITY">{usageText("CITY",lang)}</option><option value="HIGHWAY">{usageText("HIGHWAY",lang)}</option><option value="FULL LOAD">{usageText("FULL LOAD",lang)}</option></select></label>{!editingId&&<label className="usage-field">{lang==='sq'?'Tekniku për inspektimin fillestar':'Technician for the first inspection'}<select value={technicianId} onChange={e=>setTechnicianId(e.target.value)}><option value="">{technicians.length?(lang==='sq'?'Zgjidh teknikun':'Select technician'):(lang==='sq'?'Nuk ka teknik aktiv':'No active technician')}</option>{technicians.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>}{notice&&<p style={{color:'var(--danger)',margin:'12px 0 0'}}>{sayError(notice,lang)}</p>}<div className="modal-actions"><button className="secondary-btn" onClick={()=>setShowAdd(false)}>{t.cancel}</button><button className="primary-btn" onClick={editingId?saveEdit:addVehicle}>{t.save} {lang==='sq'?'automjetin':'vehicle'}</button></div></div></div>}
  </main>
 }
 function Stat({icon,label,value,delta,good,warn,danger,onClick}:{icon:React.ReactNode,label:string,value:string,delta:string,good?:boolean,warn?:boolean,danger?:boolean,onClick?:()=>void}){return <div className="stat-card" onClick={onClick} style={onClick?{cursor:'pointer'}:undefined}><div className="stat-top"><span className="stat-icon">{icon}</span><span className={`stat-delta ${good?'good':warn?'warn':danger?'danger':''}`}>{good?<ArrowUpRight size={13}/>:warn||danger?<ArrowDownRight size={13}/>:null}{delta}</span></div><div className="stat-value">{value}</div><div className="stat-label">{label}</div></div>}
@@ -450,7 +445,7 @@ function VehicleOverview({vehicle,lang,onChanged,onNext,onBack,onEdit,onMaintena
     <div className="panel-head"><h2>{sq?"Diagnoza teknike":"Technical diagnosis"}</h2></div>
     {loading?<p className="overview-note">{sq?"Duke ngarkuar të dhënat...":"Loading data..."}</p>:<>
      <div className="overview-data">
-      <span>{sq?"Defekte aktive":"Active faults"}</span><b style={{color:openFaults.length?"#e5a05b":"#80bd91"}}>{openFaults.length}</b>
+      <span>{sq?"Defekte aktive":"Active faults"}</span><b style={{color:openFaults.length?"var(--warn)":"var(--green)"}}>{openFaults.length}</b>
       <span>{sq?"Gjithsej regjistrime":"Total records"}</span><b>{diagnostics.length}</b>
      </div>
      {openFaults.length>0?<div className="overview-records">{openFaults.slice(0,4).map(x=><div className="overview-record" key={x.id}><b>{x.fault_code||"—"}</b><span>{x.description||"—"}</span><small>{date(x.observed_at)}</small></div>)}</div>:<p className="overview-note">{sq?"Nuk ka defekte aktive të regjistruara.":"No active faults recorded."}</p>}
@@ -496,7 +491,7 @@ function VehicleOverview({vehicle,lang,onChanged,onNext,onBack,onEdit,onMaintena
      ))}
     </div>
    }
-  </div>  {loadError&&<p style={{color:"#e5a05b",fontSize:14}}>{sayError(loadError,lang)}</p>}
+  </div>  {loadError&&<p style={{color:"var(--warn)",fontSize:14}}>{sayError(loadError,lang)}</p>}
  </div>;
 }
 
@@ -1013,7 +1008,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
    <div className="calendar-toolbar">
     <div>
      <div className="eyebrow">KARVAN / {lang==="sq"?"ORARI I SERVISEVE":"SERVICE SCHEDULE"}</div>
-     <h2 style={{color:"#e8e6df",fontSize:17,margin:"5px 0"}}>
+     <h2 style={{color:"var(--ink)",fontSize:17,margin:"5px 0"}}>
       {sq?"Kalendari i serviseve":"Service calendar"}
      </h2>
      <div className="calendar-month">{monthLabel}</div>
@@ -1038,7 +1033,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
    </div>
 
    {actionMessage&&<div className="notice">{actionMessage}<button onClick={()=>setActionMessage("")}>×</button></div>}
-   {actionError&&<p style={{color:"#ed8378",fontSize:14,padding:"5px 0"}}>{sayError(actionError,lang)}</p>}
+   {actionError&&<p style={{color:"var(--danger)",fontSize:14,padding:"5px 0"}}>{sayError(actionError,lang)}</p>}
 
    {loading?<p className="calendar-empty">{sq?"Duke ngarkuar kalendarin...":"Loading calendar..."}</p>:<>
     {undated.length>0&&<div className="undated"><b>{sq?"Vizita e dytë pa datë":"Second visit without a date"}</b>{undated.map(o=><button type="button" className="secondary-btn" key={o.id} onClick={()=>onOpenOrder(o.id)}>{o.plate}{o.note&&` · ${o.note}`} — {sq?"cakto datën":"set date"}</button>)}</div>}
@@ -1094,7 +1089,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
         <small>{entry.appointmentTime} · {entry.durationMinutes} min</small>
         {entry.technicianName&&<small>{sq?"Tekniku":"Technician"}: {entry.technicianName}</small>}
         <small>{entry.second?(sq?"Vizita e dytë, pas pjesëve":"Second visit, after parts"):entry.visitType==="diagnosis"?(sq?"Diagnozë dhe vlerësim":"Diagnosis and assessment"):(sq?"Ndërhyrje / punime":"Repair / workshop")}</small>
-        <small style={{color:entry.status==="draft"||(entry.visitState&&entry.visitState!=="confirmed")?"#e9a23b":entry.status==="approved"?"#79ad91":"#aeb8b1"}}>
+        <small style={{color:entry.status==="draft"||(entry.visitState&&entry.visitState!=="confirmed")?"var(--warn)":entry.status==="approved"?"var(--green)":"var(--muted)"}}>
          {entry.visitState?visitText(entry.visitState,lang):appointmentStatus(entry.status)}
         </small>
         {entry.status==="draft"&&<button
@@ -1108,15 +1103,15 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
        </>:entry.source==="visit"?<>
         <small>{[entry.appointmentTime,entry.place].filter(Boolean).join(" · ")}</small>
         {entry.technicianName&&<small>{sq?"Tekniku":"Technician"}: {entry.technicianName}</small>}
-        <small style={{color:entry.done||entry.answer==="accepted"?"#79ad91":"#e9a23b"}}>
+        <small style={{color:entry.done||entry.answer==="accepted"?"var(--green)":"var(--warn)"}}>
          {entry.done?(sq?"Inspektimet u kryen":"Inspections done"):entry.answer==="accepted"?(sq?"Klienti e pranoi":"Accepted by the client"):entry.answer==="expired"?(sq?"Oferta skadoi pa përgjigje":"The quote expired without an answer"):(sq?"Në pritje të klientit":"Waiting for client")}
         </small>
-        {!entry.done&&entry.date<todayKey&&<small style={{color:"#ed8378"}}>{sq?"AFAT I KALUAR":"OVERDUE"}</small>}
+        {!entry.done&&entry.date<todayKey&&<small style={{color:"var(--danger)"}}>{sq?"AFAT I KALUAR":"OVERDUE"}</small>}
         <button className="secondary-btn" onClick={()=>onOpenVisit(entry.visitId!)}>{sq?"Hap ofertën":"Open quote"}</button>
        </>:<>
         {entry.dueKm!=null&&<small>{Number(entry.dueKm).toLocaleString(numberLocale(lang))} km</small>}
         <small>{entry.source==="plan"?(sq?"Plan parandalues":"Preventive plan"):(sq?"Afat nga historiku":"Due date from history")}</small>
-        {entry.date<todayKey&&<small style={{color:"#ed8378"}}>{sq?"AFAT I KALUAR":"OVERDUE"}</small>}
+        {entry.date<todayKey&&<small style={{color:"var(--danger)"}}>{sq?"AFAT I KALUAR":"OVERDUE"}</small>}
         {entry.vehicleId&&<button className="secondary-btn" onClick={()=>onOpenPlan(entry.vehicleId!)}>{sq?"Hap planin":"Open plan"}</button>}
        </>}
       </div>):<div className="calendar-empty">
@@ -1132,7 +1127,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
     </p>}
    </>}
 
-   {error&&<p style={{color:"#e5a05b",fontSize:14,marginTop:12}}>{sayError(error,lang)}</p>}
+   {error&&<p style={{color:"var(--warn)",fontSize:14,marginTop:12}}>{sayError(error,lang)}</p>}
   </section>
 
   {assignmentOpen&&assignmentEntry&&<div className="modal-backdrop" onClick={()=>!saving&&setAssignmentOpen(false)}>
@@ -1164,7 +1159,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
      </label>
     </div>
 
-    {!techniciansLoading&&technicians.length===0&&<p style={{color:"#e5a05b",fontSize:14}}>
+    {!techniciansLoading&&technicians.length===0&&<p style={{color:"var(--warn)",fontSize:14}}>
      {sq?"Nuk u gjet asnjë teknik aktiv në organizatë. Shtoni ose aktivizoni një profil tekniku në Supabase.":"No active technicians found. Add or activate a technician profile in Supabase."}
     </p>}
 
@@ -1194,7 +1189,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
      {sq?"Tekniku, procedura dhe të paktën një pikë kontrolli janë të detyrueshme. Urdhri konfirmohet vetëm pasi të ruhen këto të dhëna.":"Technician, procedure and at least one checklist item are required before confirmation."}
     </p>
 
-    {actionError&&<p style={{color:"#ed8378",fontSize:14}}>{sayError(actionError,lang)}</p>}
+    {actionError&&<p style={{color:"var(--danger)",fontSize:14}}>{sayError(actionError,lang)}</p>}
 
     <div className="modal-actions">
      <button className="secondary-btn" onClick={()=>setAssignmentOpen(false)} disabled={saving}>
@@ -1257,7 +1252,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
      />
     </label>
 
-    {actionError&&<p style={{color:"#ed8378",fontSize:14}}>{sayError(actionError,lang)}</p>}
+    {actionError&&<p style={{color:"var(--danger)",fontSize:14}}>{sayError(actionError,lang)}</p>}
 
     <p className="calendar-empty">
      {sq

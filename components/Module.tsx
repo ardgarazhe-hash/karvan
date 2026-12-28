@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { useRecords } from '@/lib/db';
 import MaintenancePlans from './MaintenancePlans';
 import Staff from './Staff';
+import { ScreensaverSetting } from './Screensaver';
+import { ThemeSetting } from './ThemeButton';
 import type { Target } from '@/lib/tasks';
 import type { Lang } from '@/lib/i18n';
 import { say, sayError } from '@/lib/language';
@@ -36,7 +38,7 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
   const [query, setQuery] = useState('');
   const [maintenanceTab, setMaintenanceTab] = useState<'history' | 'plans'>(initialTab);
 
-  if (section === 'settings') return <><div className="module-card"><h2>{sq ? 'Të dhënat' : 'Your data'}</h2>
+  if (section === 'settings') return <><ThemeSetting /><ScreensaverSetting /><div className="module-card"><h2>{sq ? 'Të dhënat' : 'Your data'}</h2>
     <p>{sq ? 'Regjistrimet ruhen në databazë. Këtu mund të shkarkoni një kopje.' : 'Records are saved in your database. You can download a copy here.'}</p>
     <button className="primary-btn" onClick={() => {
       const a = document.createElement('a');
@@ -72,7 +74,7 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
       <button className="primary-btn" onClick={() => setMaintenanceTab('history')}>{sq ? 'Historiku i serviseve' : 'Service history'}</button>
       <button className="secondary-btn" onClick={() => setMaintenanceTab('plans')}>{sq ? 'Planet preventive' : 'Preventive plans'}</button>
     </div>}
-    {error && <p style={{ color: '#b42318', margin: '0 0 12px' }}>{sayError(error, lang)}</p>}
+    {error && <p style={{ color: 'var(--danger)', margin: '0 0 12px' }}>{sayError(error, lang)}</p>}
     <div className="panel table-panel">
       <div className="list-toolbar"><div className="searchbox"><input value={query} onChange={e => setQuery(e.target.value)} placeholder={sq ? 'Kërko…' : 'Search…'} /></div>
         <button className="primary-btn" onClick={() => setDraft(blank())}>{sq ? 'Shto' : 'Add'}</button></div>
@@ -87,7 +89,7 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
         return <label key={k}>{sq ? al : en}{options
           ? <select value={draft[k]} onChange={e => set(e.target.value)}>{options.map(o => <option key={o[0]} value={o[0]}>{o[sq ? 2 : 1]}</option>)}</select>
           : <input type={(type as string) || 'text'} value={draft[k]} onChange={e => set(e.target.value)} />}</label>; })}
-    </div>{error && <p style={{ color: '#b42318' }}>{sayError(error, lang)}</p>}<div className="modal-actions"><button className="secondary-btn" onClick={() => setDraft(null)}>{sq ? 'Anulo' : 'Cancel'}</button>
+    </div>{error && <p style={{ color: 'var(--danger)' }}>{sayError(error, lang)}</p>}<div className="modal-actions"><button className="secondary-btn" onClick={() => setDraft(null)}>{sq ? 'Anulo' : 'Cancel'}</button>
       <button className="primary-btn" onClick={save} disabled={!draft[fields[0][0]]}>{sq ? 'Ruaj' : 'Save'}</button></div></div></div>}
   </>;
 }
