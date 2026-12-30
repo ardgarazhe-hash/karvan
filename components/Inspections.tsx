@@ -30,6 +30,9 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
   const [form, setForm] = useState({ vehicle_id: '', template_id: '', performed_by: '' });
   const [code, setCode] = useState({ fault_code: '', description: '' });
   const [part, setPart] = useState({ part_number: '', description: '', quantity: '1' });
+  const [partMsg, setPartMsg] = useState('');
+  const [partScan, setPartScan] = useState(false);
+  const [sending, setSending] = useState(false);
   const [report, setReport] = useState<ObdReport | null>(null);
   const [msg, setMsg] = useState('');
   const [closed, setClosed] = useState(false);
@@ -40,6 +43,9 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
   const [driver, setDriver] = useState<DriverReport[]>([]);
   const [pause, setPause] = useState({ on: false, note: '', visit: '' });
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const typedKm = useRef('');
+  // Fields are saved when they lose focus. On some phones a tap on a button does not do that.
+  const leaveField = () => (document.activeElement as HTMLElement | null)?.blur();
 
   const load = useCallback(async () => {
     const r = await allRows(() => db.from('inspections').select('*,vehicles(registration,make,model,vin)', counted).order('started_at', { ascending: false }).order('id'));
@@ -81,7 +87,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
     return task;
   };
   const show = async (i: any) => {
-    setMsg(''); setReport(null); setPause({ on: false, note: '', visit: '' }); setOpen(i); setPoints([]); setCodes([]); setParts([]); setDocs([]); setScan(false); setDriver([]);
+    typedKm.current = ''; setMsg(''); setPartMsg(''); setPartScan(false); setPart({ part_number: '', description: '', quantity: '1' }); setCode({ fault_code: '', description: '' }); setReport(null); setPause({ on: false, note: '', visit: '' }); setOpen(i); setPoints([]); setCodes([]); setParts([]); setDocs([]); setScan(false); setDriver([]);
     // Extra information: the inspection opens even if the reports cannot be read.
     void db.from('driver_reports').select('*').eq('inspection_id', i.id).order('created_at').then(({ data }) => setDriver((data || []) as DriverReport[]));
     const [r, c, p, a] = await Promise.all(['inspection_results', 'diagnostic_records', 'inspection_recommended_parts', 'attachments']
@@ -104,6 +110,21 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
     const r = await db.from(table).insert({ ...row, ...extra, organization_id: u.org, inspection_id: open.id }).select().single();
     if (r.error) { setMsg(r.error.message); return false; }
     set(a => [...a, r.data]); return true;
+  };
+  // A number or a name is enough. The database checks who asks, and for which inspection.
+  const addPart = async () => {
+    const quantity = Number(part.quantity.replace(',', '.'));
+    if (!part.part_number.trim() && !part.description.trim()) { setPartMsg('Enter the name or number of the part.'); return false; }
+    if (!(quantity > 0)) { setPartMsg('Enter a valid quantity.'); return false; }
+    setSending(true); setPartMsg('');
+    const r = await db.rpc('request_inspection_part', { p_inspection: open.id, p_number: part.part_number, p_name: part.description, p_quantity: quantity });
+    setSending(false);
+    if (r.error) { setPartMsg(r.error.message); return false; }
+    setParts(a => [...a, r.data]); setPart({ part_number: '', description: '', quantity: '1' }); return true;
+  };
+  const dropPart = async (id: string) => {
+    const r = await db.rpc('withdraw_inspection_part', { p_part: id });
+    if (r.error) setPartMsg(r.error.message); else { setPartMsg(''); setParts(a => a.filter(p => p.id !== id)); }
   };
   const upload = async (file: File) => {
     try {
@@ -137,6 +158,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
   };
   const useReport = async () => {
     if (!report) return;
+    if (report.km) typedKm.current = '';
     const patch = { ...(report.vin ? { vin_read: report.vin } : {}), ...(report.km ? { odometer: report.km } : {}) };
     if (Object.keys(patch).length) {
       if (!await save('inspections', open.id, patch)) return;
@@ -151,14 +173,20 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
   // Only an inspection with findings becomes a job that can wait for parts.
   const findings = points.some(p => p.result === 'defect') || codes.length > 0 || parts.length > 0;
   const close = async () => {
+    leaveField();
     await queue.current;
+    const odometer = Number(typedKm.current) || open.odometer;
     const left = points.filter(p => p.result === 'pending').length;
     if (left) return setMsg(L(`Mbeten ${left} pika pa plotësuar.`, `${left} points still to complete.`));
     if (report) return setMsg(L('Konfirmoni ose hiqni të dhënat e raportit.', 'Confirm or discard the report data first.'));
+    // A part or a code that was typed but not added is not lost.
+    if ((part.part_number.trim() || part.description.trim()) && !await addPart()) return setMsg(L('Kontrolloni pjesën që keni shkruar.', 'Check the part you have typed.'));
+    if (code.fault_code.trim()) { if (!await add('diagnostic_records', code, setCodes)) return; setCode({ fault_code: '', description: '' }); }
+    else if (code.description.trim()) return setMsg(L('Shkruani kodin DTC, ose fshijeni përshkrimin.', 'Enter the DTC code, or clear the description.'));
     if (!docs.some(d => !d.mime_type?.startsWith('image/')) && !window.confirm(L('Nuk keni ngarkuar raportin OBD. Të vazhdoj pa të?', 'No OBD report has been uploaded. Continue without it?'))) return;
-    if (!open.odometer) return setMsg(L('Shkruaj kilometrazhin.', 'Enter the mileage.'));
+    if (!(odometer > 0)) return setMsg(L('Shkruaj kilometrazhin.', 'Enter the mileage.'));
     if (!window.confirm(L('Të konfirmoj defektet dhe ta dërgoj për shqyrtim? Nuk mund të ndryshohet më.', 'Confirm the defects and send for review? It can no longer be changed.'))) return;
-    if (await save('inspections', open.id, { status: 'closed', closed_at: new Date().toISOString(), odometer: open.odometer,
+    if (await save('inspections', open.id, { status: 'closed', closed_at: new Date().toISOString(), odometer,
       ...(pause.on && findings ? { parts_waiting: true, parts_note: pause.note.trim() || null, second_visit_at: pause.visit ? new Date(pause.visit).toISOString() : null } : {}) })) { setOpen(null); await load(); onChanged?.(); setMsg(L('Inspektimi u dërgua për shqyrtim.', 'Inspection sent for review.')); }
   };
 
@@ -236,7 +264,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
 
   return <div className="inspections">
     <div className="inspection-head">
-      <button type="button" className="secondary-btn" onClick={() => { setOpen(null); setMsg(''); void load(); }}><ArrowLeft size={18} />{L('Kthehu', 'Back')}</button>
+      <button type="button" className="secondary-btn" onClick={() => { leaveField(); setOpen(null); setMsg(''); void queue.current.then(load); }}><ArrowLeft size={18} />{L('Kthehu', 'Back')}</button>
       <div><h1>{open.vehicles?.registration || '—'} <small>{open.vehicles?.make} {open.vehicles?.model}</small></h1>
         <div className="inspection-progress"><progress max={points.length || 1} value={done} aria-label={L('Pika të plotësuara', 'Completed points')} /><span>{done}/{points.length} {L('pika', 'points')}{defects > 0 && <> · <b>{defects} {defects === 1 ? L('defekt', 'defect') : L('defekte', 'defects')}</b></>}{watched > 0 && <> · {watched} {L('për t’u ndjekur', 'to monitor')}</>}</span></div></div>
       <span className={`status ${state(open)[0]}`}>{state(open)[1]}</span>
@@ -268,19 +296,21 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
             <div className="parts-actions"><button type="button" className="primary-btn" onClick={() => void useReport()}>{L('Konfirmo të dhënat', 'Confirm the data')}</button><button type="button" className="secondary-btn" onClick={() => setReport(null)}>{L('Hiqi', 'Discard')}</button></div>
           </div>}
           {wrongVin && <p role="alert" className="form-error">{L('Kujdes: VIN-i i raportit nuk përputhet me automjetin.', 'Warning: the VIN in the report does not match this vehicle.')} ({vin})</p>}
-          <label>{L('Kilometrazhi', 'Mileage')}<input type="number" min="0" inputMode="numeric" disabled={locked} key={`${open.id}-${open.odometer}`} defaultValue={open.odometer ?? ''}
+          <label>{L('Kilometrazhi', 'Mileage')}<input type="number" min="0" inputMode="numeric" disabled={locked} key={`${open.id}-${open.odometer}`} defaultValue={open.odometer ?? ''} onChange={e => { typedKm.current = e.target.value; }}
             onBlur={e => { const km = Number(e.target.value); if (!locked && km > 0 && km !== open.odometer) { setOpen({ ...open, odometer: km }); void save('inspections', open.id, { odometer: km }); } }} /></label>
           <p className="muted">VIN: {open.vehicles?.vin || '—'}</p></section>
         <section className="panel"><h2>{L('Kodet DTC', 'DTC codes')} <span className="count">{codes.length}</span></h2>
           {codes.length ? <ul className="line-list">{codes.map(c => <li key={c.id}><b>{c.fault_code}</b><span>{c.description}{c.control_module && ` (${c.control_module})`}</span></li>)}</ul> : <p className="muted">{L('Asnjë kod.', 'No codes.')}</p>}
           {!locked && <div className="add-line"><input placeholder={L('Kodi', 'Code')} aria-label={L('Kodi', 'Code')} value={code.fault_code} onChange={e => setCode({ ...code, fault_code: e.target.value.toUpperCase() })} />
             <input placeholder={L('Përshkrimi', 'Description')} aria-label={L('Përshkrimi', 'Description')} value={code.description} onChange={e => setCode({ ...code, description: e.target.value })} />
-            <button type="button" className="secondary-btn" onClick={async () => { if (code.fault_code && await add('diagnostic_records', code, setCodes)) setCode({ fault_code: '', description: '' }); }}>{L('Shto kodin', 'Add code')}</button></div>}</section>
+            <button type="button" className="secondary-btn" onClick={async () => { if (!code.fault_code.trim()) return setMsg(L('Shkruani kodin DTC.', 'Enter the DTC code.')); if (await add('diagnostic_records', code, setCodes)) setCode({ fault_code: '', description: '' }); }}>{L('Shto kodin', 'Add code')}</button></div>}</section>
         <section className="panel"><h2>{L('Pjesët e nevojshme', 'Required parts')} <span className="count">{parts.length}</span></h2>
-          {parts.length ? <ul className="line-list">{parts.map(p => <li key={p.id}><b>{p.quantity} ×</b><span>{p.part_number}{p.description && ` · ${p.description}`}</span></li>)}</ul> : <p className="muted">{L('Asnjë pjesë.', 'No parts.')}</p>}
+          {parts.length ? <ul className="line-list">{parts.map(p => <li key={p.id}><b>{p.quantity} ×</b><span>{p.part_number}{p.description && ` · ${p.description}`}</span>{!locked && <button type="button" className="icon-btn" aria-label={`${L('Hiq', 'Remove')}: ${p.part_number}`} onClick={() => void dropPart(p.id)}><X size={16} /></button>}</li>)}</ul> : <p className="muted">{L('Asnjë pjesë.', 'No parts.')}</p>}
           {!locked && <p className="muted">{L('Kërkesa për pjesët i shkon administratorit kur dërgoni inspektimin.', 'The request for these parts goes to the admin when you send the inspection.')}</p>}
-          {!locked && <div className="add-line three">{(['part_number', 'description', 'quantity'] as const).map(k => { const label = { part_number: L('Numri ose emri i pjesës', 'Part number or name'), description: L('Përshkrimi', 'Description'), quantity: L('Sasia', 'Quantity') }[k]; return <input key={k} placeholder={label} aria-label={label} value={part[k]} onChange={e => setPart({ ...part, [k]: e.target.value })} />; })}
-            <button type="button" className="secondary-btn" onClick={async () => { if (part.part_number && Number(part.quantity) > 0 && await add('inspection_recommended_parts', { ...part, quantity: Number(part.quantity) }, setParts)) setPart({ part_number: '', description: '', quantity: '1' }); }}>{L('Shto pjesën', 'Add part')}</button></div>}</section>
+          {!locked && <form className="add-line three" onSubmit={e => { e.preventDefault(); void addPart(); }}>{(['description', 'part_number', 'quantity'] as const).map(k => { const label = { part_number: L('Numri (nëse e dini)', 'Number (if you know it)'), description: L('Emri i pjesës', 'Part name'), quantity: L('Sasia', 'Quantity') }[k]; return <input key={k} placeholder={label} aria-label={label} inputMode={k === 'quantity' ? 'decimal' : undefined} maxLength={200} value={part[k]} onChange={e => setPart({ ...part, [k]: e.target.value })} />; })}
+            <button type="button" className="secondary-btn" onClick={() => setPartScan(true)}><ScanLine size={18} />{L('Skano numrin', 'Scan the number')}</button>
+            <button type="submit" className="primary-btn" disabled={sending}>{L('Shto pjesën', 'Add part')}</button></form>}
+          {partMsg && <p role="alert" className="form-error">{sayError(partMsg, lang)}</p>}</section>
       </div>
       <div className="inspection-main">
         {groups.map(({ category, rows }) => { const left = rows.filter(p => p.result === 'pending'); return <section className="panel" key={category}>
@@ -305,6 +335,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
           <button type="button" className="primary-btn" onClick={() => void close()}>{L('Konfirmo dhe dërgo për shqyrtim', 'Confirm and send for review')}</button></div>}
       </div>
     </div>}
+    {partScan && <CodeScanner onClose={() => setPartScan(false)} onCode={text => { setPartScan(false); setPart(p => ({ ...p, part_number: text })); }} />}
     {scan && <CodeScanner onClose={() => setScan(false)} onCode={code => void confirmScan(code)} />}
   </div>;
 }

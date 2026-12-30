@@ -29,6 +29,8 @@ const steps: Record<string, [sq: string, en: string]> = {
   planned: ['Vizitë e planifikuar', 'Planned visit'],
   approved: ['Puna u miratua dhe pret teknikun', 'The job is approved and waiting for the technician'],
   repair: ['Riparimi është në proces', 'The repair is in progress'],
+  checking: ['Diagnostikimi është në proces', 'The diagnosis is in progress'],
+  servicing: ['Servisi është në proces', 'The service is in progress'],
   final_check: ['Puna përfundoi: kontrolli përfundimtar', 'The work is done: final check'],
   ready: ['Dorëzojani automjetin klientit', 'Hand the vehicle over to the client'],
   ready_wait: ['Në pritje që tekniku të konfirmojë dorëzimin', 'Waiting for the technician to confirm the hand-over'],

@@ -21,7 +21,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const sb = supabase!;
   if (Date.now() - lastRun > 36e5) { lastRun = Date.now(); await sb.rpc('run_service_plans'); }
   const [w, i, q, v, e, z] = await Promise.all([
-    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,parts_missing,second_visit_at,extended_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
+    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,parts_missing,second_visit_at,extended_at,planned_service,visit_type,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
       .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
     sb.from('inspections').select('id,vehicle_id,performed_by,visit_waiting,payment_waiting,visit_at,vehicles(registration)').neq('status', 'closed'),
     admin ? allRows(() => sb.from('quotes').select('id,work_order_id,status,total,expires_at', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')) : null,
@@ -142,7 +142,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
     } else if (!o.parts_waiting_since && !(visit && visit > today)) {
       if (o.status === 'approved' && o.appointment_at && new Date(o.appointment_at) > today) add('planned', false, '', o.appointment_at, !admin);
       else if (!admin && o.extended_at) tasks.push({ key: `${o.id}:extra_accepted:${o.extended_at}`, vehicleId: o.vehicle_id, plate: o.vehicles?.registration || '—', step: 'extra_accepted', mine: true, ring: true, target: { kind: 'order', id: o.id, focus: '.technician-detail' } });
-      else add(o.status === 'approved' ? 'approved' : 'repair', !admin, admin ? '' : '.technician-detail', undefined, !admin || o.status === 'approved');
+      else add(o.status === 'approved' ? 'approved' : o.planned_service ? 'servicing' : o.visit_type === 'diagnosis' && !o.source_inspection_id && !o.parent_order_id ? 'checking' : 'repair', !admin, admin ? '' : '.technician-detail', undefined, !admin || o.status === 'approved');
     }
   }
   for (const x of (i.data || []) as any[]) {

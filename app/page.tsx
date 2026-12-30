@@ -25,6 +25,8 @@ import Quotes from '@/components/Quotes';
 import Payments from '@/components/Payments';
 import VisitQuote from '@/components/VisitQuote';
 import UsagePlan from '@/components/UsagePlan';
+import PlanSummary from '@/components/PlanSummary';
+import VehicleParts from '@/components/VehicleParts';
 import Customers from '@/components/Customers';
 import VehicleFile from '@/components/VehicleFile';
 import DriverReports from '@/components/DriverReports';
@@ -138,10 +140,11 @@ export default function Home(){
  const [target,setTarget]=useState<Target|null>(null);
  const [scannedId,setScannedId]=useState('');
  const [customerId,setCustomerId]=useState('');
+ const [usageId,setUsageId]=useState(''); // the usage form of this vehicle, a page of its own
  const openCustomer=(id:string)=>{setNotice('');setCustomerId(id);setSection('customers');window.scrollTo(0,0);};
  // Every notification opens the exact place where the next step is done.
  const openTarget=(to:Target)=>{
-  setShowAdd(false);setNotice('');
+  setShowAdd(false);setNotice('');setUsageId('');
   if(to.kind==='vehicle'){
    const car=vehicles.find(v=>String(v.id)===to.id);
    if(car){setSelectedVehicle(car);setSection('vehicles');if(to.focus)spotlight(to.focus);}
@@ -173,7 +176,7 @@ export default function Home(){
 
  return <main className="shell">
 <section className="main-area">
-<TopNav groups={visibleNavGroups} section={section} title={title} name={profileName} role={role} onLanguage={()=>setNotice('')} onGo={key=>{if(key==="maintenance")setMaintenanceView("history");setSelectedVehicle(null);setTarget(null);setScannedId('');setCustomerId('');setSection(key)}}>{bell}</TopNav>
+<TopNav groups={visibleNavGroups} section={section} title={title} name={profileName} role={role} onLanguage={()=>setNotice('')} onGo={key=>{if(key==="maintenance")setMaintenanceView("history");setSelectedVehicle(null);setTarget(null);setScannedId('');setCustomerId('');setUsageId('');setSection(key)}}>{bell}</TopNav>
 
    <div className="content">
     {notice&&<div className="notice">{sayError(notice,lang)}<button onClick={()=>setNotice('')}><X size={14}/></button></div>}
@@ -249,7 +252,7 @@ export default function Home(){
     {role!=='technician'&&section==='payments'&&<Payments onOpen={openTarget} onCustomer={openCustomer} {...jobProps}/>}
     {role!=='technician'&&section==='customers'&&<Customers vehicles={vehicles} openId={customerId} onSelect={openCustomer} onOpen={openTarget} onChanged={()=>void reloadVehicles()}/>}
     {role!=='technician'&&section==='technicians'&&<Technicians onOpen={openTarget}/>}
-    {section==='vehicles'&&<>{selectedVehicle?<><VehicleOverview vehicle={selectedVehicle} lang={lang} onChanged={()=>{void reloadVehicles();void refreshTasks()}} onNext={(()=>{const next=nextTask(selectedVehicle.id);return next&&next.target.kind!=='vehicle'?()=>openTarget(next.target):undefined})()} onBack={()=>setSelectedVehicle(null)} onEdit={()=>startEdit(selectedVehicle)} onMaintenance={()=>{setMaintenanceView("plans");setSection("maintenance")}} onDiagnostics={()=>setSection("diagnostics")} onPlan={()=>openTarget({kind:'plans',id:String(selectedVehicle.id)})} onCustomer={selectedVehicle.customerId?()=>openCustomer(selectedVehicle.customerId!):undefined}/><VehicleArchive key={String(selectedVehicle.id)} vehicleId={String(selectedVehicle.id)}/></>:<><div className="page-heading"><div><div className="eyebrow">{lang==="sq"?"REGJISTRI I FLOTËS":"FLEET DATABASE"}</div><h1>{t.vehicles}</h1><p>{lang==='sq'?'Regjistri qendror i automjeteve dhe të dhënave teknike.':'Central register of vehicles and technical data.'}</p></div><button className="primary-btn" onClick={()=>setShowAdd(true)}><Plus size={17}/>{t.addVehicle}</button></div><div className="panel table-panel vehicle-panel"><div className="list-toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/></div><button className="secondary-btn" onClick={()=>setShowArchived(!showArchived)}>{showArchived?(lang==="sq"?"Shfaq aktivët":"Show active"):(lang==="sq"?"Arkivi":"Archive")}</button><span className="muted">{filtered.length} {lang==='sq'?'automjete':'vehicles'}</span></div><VehicleCards vehicles={filtered} t={t} lang={lang} onOpen={setSelectedVehicle} onEdit={startEdit} onArchive={archiveVehicle} onRestore={restoreVehicle}/></div></>}</>}
+    {section==='vehicles'&&<>{selectedVehicle&&usageId===String(selectedVehicle.id)?<UsagePlan key={`usage-${usageId}`} vehicle={selectedVehicle} onBack={()=>setUsageId('')} onPlanned={()=>{void reloadVehicles();void refreshTasks()}} onOpenPlan={()=>openTarget({kind:'plans',id:usageId,focus:'vehicle'})}/>:selectedVehicle?<><VehicleOverview onOpen={openTarget} onUsage={()=>{setUsageId(String(selectedVehicle.id));window.scrollTo(0,0)}} vehicle={selectedVehicle} lang={lang} onChanged={()=>{void reloadVehicles();void refreshTasks()}} onNext={(()=>{const next=nextTask(selectedVehicle.id);return next&&next.target.kind!=='vehicle'?()=>openTarget(next.target):undefined})()} onBack={()=>setSelectedVehicle(null)} onEdit={()=>startEdit(selectedVehicle)} onDiagnostics={()=>setSection("diagnostics")} onPlan={()=>openTarget({kind:'plans',id:String(selectedVehicle.id),focus:'vehicle'})} onCustomer={selectedVehicle.customerId?()=>openCustomer(selectedVehicle.customerId!):undefined}/><VehicleArchive key={String(selectedVehicle.id)} vehicleId={String(selectedVehicle.id)}/></>:<><div className="page-heading"><div><div className="eyebrow">{lang==="sq"?"REGJISTRI I FLOTËS":"FLEET DATABASE"}</div><h1>{t.vehicles}</h1><p>{lang==='sq'?'Regjistri qendror i automjeteve dhe të dhënave teknike.':'Central register of vehicles and technical data.'}</p></div><button className="primary-btn" onClick={()=>setShowAdd(true)}><Plus size={17}/>{t.addVehicle}</button></div><div className="panel table-panel vehicle-panel"><div className="list-toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/></div><button className="secondary-btn" onClick={()=>setShowArchived(!showArchived)}>{showArchived?(lang==="sq"?"Shfaq aktivët":"Show active"):(lang==="sq"?"Arkivi":"Archive")}</button><span className="muted">{filtered.length} {lang==='sq'?'automjete':'vehicles'}</span></div><VehicleCards vehicles={filtered} t={t} lang={lang} onOpen={setSelectedVehicle} onEdit={startEdit} onArchive={archiveVehicle} onRestore={restoreVehicle}/></div></>}</>}
     {role!=='technician'&&section==='guides'&&<RepairGuides/>}
     {section==='inspections'&&<Inspections lang={lang} admin={role!=='technician'} vehicles={vehicles} {...jobProps}/>}
     {role==='technician'&&section==='scan'&&<VehicleFile key={scannedId} vehicleId={scannedId} onVehicle={setScannedId} onOpen={openTarget}/>}
@@ -356,7 +359,7 @@ function BatchVehicleLabel({vehicle}:{vehicle:Vehicle}) {
   <div className="vehicle-batch-footer">{lang==="sq"?"SKANO PËR TË RAPORTUAR NJË PROBLEM":"SCAN TO REPORT A PROBLEM"}</div>
  </div>;
 }
-function VehicleOverview({vehicle,lang,onChanged,onNext,onBack,onEdit,onMaintenance,onDiagnostics,onPlan,onCustomer}:{onPlan:()=>void,onCustomer?:()=>void,vehicle:Vehicle,lang:Lang,onChanged:()=>void,onNext?:()=>void,onBack:()=>void,onEdit:()=>void,onMaintenance:()=>void,onDiagnostics:()=>void}) {
+function VehicleOverview({vehicle,lang,onChanged,onNext,onBack,onEdit,onDiagnostics,onPlan,onUsage,onOpen,onCustomer}:{onPlan:()=>void,onUsage:()=>void,onOpen:(target:Target)=>void,onCustomer?:()=>void,vehicle:Vehicle,lang:Lang,onChanged:()=>void,onNext?:()=>void,onBack:()=>void,onEdit:()=>void,onDiagnostics:()=>void}) {
  const sq=lang==="sq";
  const [diagnostics,setDiagnostics]=useState<any[]>([]);
  const [events,setEvents]=useState<any[]>([]);
@@ -428,7 +431,8 @@ function VehicleOverview({vehicle,lang,onChanged,onNext,onBack,onEdit,onMaintena
   </CarPaint>
   <StagePanel vehicle={vehicle} onChanged={onChanged} onNext={onNext}/>
   <DriverReports key={`reports-${vehicle.id}`} vehicleId={String(vehicle.id)} onChanged={onChanged}/>
-  {vehicle.status!=='Archived'&&<UsagePlan key={`usage-${vehicle.id}`} vehicle={vehicle} onPlanned={onChanged} onOpenPlan={onPlan}/>}
+  <VehicleParts key={`parts-${vehicle.id}-${vehicle.stage}`} vehicleId={String(vehicle.id)} onOpen={onOpen}/>
+  {vehicle.status!=='Archived'&&<PlanSummary key={`plan-${vehicle.id}`} vehicleId={String(vehicle.id)} onPlan={onPlan} onUsage={onUsage}/>}
   <div className="panel vehicle-qr-panel" style={{display:"flex",alignItems:"center",gap:24,padding:22,flexWrap:"wrap"}}>
    <div>
     <div className="eyebrow">KARVAN / {lang==="sq"?"ID E AUTOMJETIT":"VEHICLE ID"}</div>
@@ -465,7 +469,7 @@ function VehicleOverview({vehicle,lang,onChanged,onNext,onBack,onEdit,onMaintena
      {latest&&<p className="overview-note">{sq?"Shërbimi i fundit: ":"Latest service: "}{say(latest.title,lang)} · {latest.odometer?Number(latest.odometer).toLocaleString(numberLocale(lang))+" km":"—"}</p>}
      {planProgress.length>0?<div className="overview-records">{planProgress.slice(0,5).map((x:any)=><div className="overview-record" key={x.id}><b>{x.name}<span className={`maintenance-priority ${x.priority}`}>{x.priority==="urgent"?(sq?"URGJENT":"URGENT"):x.priority==="soon"?(sq?"SË AFËRMI":"DUE SOON"):x.priority==="ok"?(sq?"NË RREGULL":"ON TRACK"):(sq?"PA AFAT":"NO DUE DATE")}</span></b><span>{x.next_due_km!=null?Number(x.next_due_km).toLocaleString(numberLocale(lang))+" km":""} {x.next_due_at?date(x.next_due_at):""}</span><small>{x.remainingKm!==null?(x.remainingKm<0?(sq?"Tejkaluar":"Overdue"):x.remainingKm.toLocaleString(numberLocale(lang))+" km "+(sq?"të mbetura":"remaining")):""}{x.remainingKm!==null&&x.daysRemaining!==null?" · ":""}{x.daysRemaining!==null?(x.daysRemaining<0?(sq?"Afati kaluar":"Date overdue"):x.daysRemaining===0?(sq?"Sot":"Due today"):x.daysRemaining+" "+(sq?"ditë":"days")):""}</small></div>)}</div>:<p className="overview-note">{sq?"Nuk ka plane aktive për këtë automjet.":"No active plans for this vehicle."}</p>}
     </>}
-    <button className="secondary-btn" onClick={onMaintenance}>{sq?"Hap planet e mirëmbajtjes":"Open maintenance plans"}</button>
+    <button className="secondary-btn" onClick={onPlan}>{sq?"Hap planin e mirëmbajtjes":"Open the maintenance plan"}</button>
    </div>
   </div>
   <div className="panel" style={{marginTop:16}}>

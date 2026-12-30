@@ -326,4 +326,7 @@ html.day .error-page{background:var(--bg)}
 html.day{--lantern-frame:#78522b;--lantern-flame:#7f501f}
 html.day .besa-open{border:1px solid #c08d5870;background:#fefefe;color:#775322}html.day .besa-open:hover{border-color:#c08d58}
 html.day .besa-open.on-scene{box-shadow:0 0 34px #e2a85a66}
+html.day .plan-line{border:0;background:none;color:inherit}html.day .plan-line small{color:var(--muted)}html.day .plan-line span{color:#3c3e41}html.day .plan-line em{color:#805019}html.day .plan-line span.plan-error{color:#b32414}
+html.day .plan-line:focus-visible{outline:2px solid #e0b586}html.day .plan-row.open{border-color:#cf9f68}
+html.day .plan-edit{border-top:1px solid #dfdbd3}html.day .plan-title{color:#3c3e41}html.day .plan-facts dt{color:#515458}html.day .plan-facts small{color:#515458}html.day .vehicle-job li small{color:#515458}
 

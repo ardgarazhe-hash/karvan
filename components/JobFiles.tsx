@@ -8,7 +8,7 @@ type FileRow = { id: string; file_name: string; mime_type: string | null; url?: 
 type Order = { id: string; vehicle_id: string };
 
 /** Photos and the DTC report made after the repair. */
-export default function JobFiles({ order, inspectionId, editable, onReport, onCount }: { order: Order; inspectionId?: string | null; editable: boolean; onCount?: (count: { photos: number; reports: number }) => void; onReport?: (report: { km: number | null; codes: string[] }) => void }) {
+export default function JobFiles({ order, inspectionId, editable, checking, onReport, onCount }: { checking?: boolean; order: Order; inspectionId?: string | null; editable: boolean; onCount?: (count: { photos: number; reports: number }) => void; onReport?: (report: { km: number | null; codes: string[] }) => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [files, setFiles] = useState<FileRow[]>([]);
@@ -54,7 +54,7 @@ export default function JobFiles({ order, inspectionId, editable, onReport, onCo
 
   if (!editable && !files.length) return null;
   return <div className="job-files">
-    <strong>{editable ? (sq ? 'Fotot dhe raporti DTC pas riparimit' : 'Photos and DTC report after the repair') : (sq ? 'Fotot dhe raportet' : 'Photos and reports')}</strong>
+    <strong>{editable ? checking ? (sq ? 'Fotot dhe raporti DTC' : 'Photos and DTC report') : (sq ? 'Fotot dhe raporti DTC pas riparimit' : 'Photos and DTC report after the repair') : (sq ? 'Fotot dhe raportet' : 'Photos and reports')}</strong>
     <div className="job-photos">{files.map(f => <a key={f.id} href={f.url} target="_blank" rel="noreferrer">
       {f.mime_type?.startsWith('image/') && f.url ? <img src={f.url} alt={f.file_name} /> : f.file_name}</a>)}</div>
     {editable && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

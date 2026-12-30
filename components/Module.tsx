@@ -56,7 +56,7 @@ export default function Module({ section, lang, vehicles, initialTab = 'history'
     </table></div></div>;
   }
 
-  if (section === 'maintenance' && maintenanceTab === 'plans') return <><div className="list-toolbar"><button className="secondary-btn" onClick={() => setMaintenanceTab('history')}>{sq ? 'Historiku i serviseve' : 'Service history'}</button><button className="primary-btn" onClick={() => setMaintenanceTab('plans')}>{sq ? 'Planet preventive' : 'Preventive plans'}</button></div><MaintenancePlans vehicles={vehicles} lang={lang} target={target} onTargetDone={onTargetDone} onChanged={onChanged} onOpen={onOpen} /></>;
+  if (section === 'maintenance' && maintenanceTab === 'plans') return <MaintenancePlans toolbar={<div className="list-toolbar"><button className="secondary-btn" onClick={() => setMaintenanceTab('history')}>{sq ? 'Historiku i serviseve' : 'Service history'}</button><button className="primary-btn" onClick={() => setMaintenanceTab('plans')}>{sq ? 'Planet preventive' : 'Preventive plans'}</button></div>} vehicles={vehicles} lang={lang} target={target} onTargetDone={onTargetDone} onChanged={onChanged} onOpen={onOpen} />;
 
   if (!fields) return null;
   const rows = data[section] || [];

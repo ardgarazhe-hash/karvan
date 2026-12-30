@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { allRows, counted } from '@/lib/rows';
@@ -30,6 +30,7 @@ const day = (x: string) => new Date(`${x.slice(0, 10)}T12:00:00`);
 function Rows({ rows, standard, options = [], onChange }: { rows: Row[]; standard: boolean; options?: Option[]; onChange: (rows: Row[]) => void }) {
   const [lang] = useLang();
   const sq = lang === 'sq';
+  const [shown, setShown] = useState(-1); // one service is open at a time
   const edit = (n: number, patch: Partial<Row>) => onChange(rows.map((r, i) => i === n ? { ...r, ...patch } : r));
   // Typed values are the admin's own; they stay when the use of the vehicle changes.
   const number = (n: number, key: 'km' | 'months' | 'lastKm' | 'parts' | 'labour' | 'hardKm' | 'hardMonths' | 'severeKm' | 'severeMonths', label: string, auto = '') =>
@@ -46,13 +47,19 @@ function Rows({ rows, standard, options = [], onChange }: { rows: Row[]; standar
   const auto = (r: Row, part: number) => !(Number(r.km) > 0) ? '' : String(r.make.trim() ? Number(r.km) : Math.max(1000, Math.round(Number(r.km) * part / 1000) * 1000));
   const unused = options.filter(o => !rows.some(r => r.code === o.code));
   return <div className="plan-rows">
-    {rows.map((r, n) => <div className={`plan-row ${r.active ? '' : 'off'}`} key={r.id || `new-${n}`}>
+    {rows.map((r, n) => { const km = Number(r.km), months = Number(r.months), price = (Number(r.parts) || 0) + (Number(r.labour) || 0), car = [r.make, r.model].filter(x => x.trim()).join(' '); return <div className={`plan-row ${r.active ? '' : 'off'} ${shown === n ? 'open' : ''}`} key={r.id || `new-${n}`}>
       <div className="plan-name">
         <label className="plan-on"><input type="checkbox" checked={r.active} onChange={e => edit(n, { active: e.target.checked })} aria-label={`${standard ? (sq ? 'Në çdo plan të ri' : 'In every new plan') : (sq ? 'Përfshije' : 'Include')}: ${sq ? r.name : r.name_en || r.name}`} title={standard ? (sq ? 'Në çdo plan të ri' : 'In every new plan') : undefined} /></label>
-        <input aria-label={sq ? 'Shërbimi' : 'Service'} placeholder={sq ? 'Emri i shërbimit' : 'Service name'} value={sq ? r.name : r.name_en || r.name}
-          onChange={e => edit(n, sq ? { name: e.target.value } : r.name_en ? { name_en: e.target.value } : { name: e.target.value })} />
-        <button type="button" className="icon-btn" aria-label={sq ? 'Hiq shërbimin' : 'Remove service'} onClick={() => onChange(rows.filter((_, i) => i !== n))}><X size={18} /></button>
+        <button type="button" className="plan-line" aria-expanded={shown === n} onClick={() => setShown(shown === n ? -1 : n)}>
+          <b>{(sq ? r.name : r.name_en || r.name) || (sq ? 'Shërbim i ri' : 'New service')}{standard && car && <small>{car}</small>}</b>
+          <span className={km > 0 || months > 0 ? '' : 'plan-error'}>{every(km, months) || (sq ? 'Mungon intervali' : 'No interval')}</span>
+          <span>{!standard && r.active && r.expected ? dateText(day(r.expected), lang) : ''}</span>
+          <span>{price ? `${price.toLocaleString(numberLocale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR` : (sq ? 'Pa çmim' : 'No price')}</span>
+          <em>{shown === n ? (sq ? 'Mbyll' : 'Close') : (sq ? 'Ndrysho' : 'Edit')}</em></button>
       </div>
+      {shown === n && <div className="plan-edit">
+      <label className="plan-title">{sq ? 'Emri i shërbimit' : 'Service name'}<input value={sq ? r.name : r.name_en || r.name}
+        onChange={e => edit(n, sq ? { name: e.target.value } : r.name_en ? { name_en: e.target.value } : { name: e.target.value })} /></label>
       {!standard && frequency(r, n)}
       {standard && <div className="plan-levels">{levels.map(l => <fieldset key={l}><legend>{levelText(l, lang)}</legend>
         {l === 'normal' ? <>{number(n, 'km', 'Km')}{number(n, 'months', sq ? 'Muaj' : 'Months')}</> : l === 'hard' ? <>{number(n, 'hardKm', 'Km', auto(r, 0.8))}{number(n, 'hardMonths', sq ? 'Muaj' : 'Months', r.months)}</>
@@ -68,20 +75,22 @@ function Rows({ rows, standard, options = [], onChange }: { rows: Row[]; standar
       {!standard && r.active && r.expected && <small className="plan-next">{sq ? 'Radha tjetër rreth' : 'Next around'} {dateText(day(r.expected), lang)}</small>}
       {standard && <div className="plan-fuels">{fuels.map(f => <label key={f}><input type="checkbox" checked={!r.fuels || r.fuels.includes(f)}
         onChange={e => { const next = e.target.checked ? [...(r.fuels || []), f] : (r.fuels || [...fuels]).filter(x => x !== f); if (next.length) edit(n, { fuels: next.length === fuels.length ? null : next }); }} />{fuelText(f, lang)}</label>)}</div>}
-    </div>)}
+      <button type="button" className="text-btn plan-remove" onClick={() => { setShown(-1); onChange(rows.filter((_, i) => i !== n)); }}><X size={16} />{sq ? 'Hiq shërbimin' : 'Remove service'}</button></div>}
+    </div>; })}
     {!standard && unused.length > 0 && <div className="plan-ask"><label>{sq ? 'Shto një pjesë nga databaza' : 'Add a part from the database'}<select value="" onChange={e => { const o = options.find(x => x.code === e.target.value); if (!o) return;
       const l = (rows.find(r => r.frequency !== 'custom')?.frequency || 'normal') as Level; // as the rest of the plan
       onChange([...rows, { ...blank, code: o.code, name: o.name, name_en: o.name_en || '', frequency: l, km: text(o[`${l}_km`]), months: text(o[`${l}_months`]), parts: text(o.parts_price), labour: text(o.labour_price) }]); }}>
       <option value="">{sq ? 'Zgjidhni pjesën' : 'Select a part'}</option>{unused.map(o => <option key={o.code} value={o.code}>{sq ? o.name : o.name_en || o.name} · {every(o.normal_km, o.normal_months)}</option>)}</select></label></div>}
-    <button type="button" className="secondary-btn plan-add" onClick={() => onChange([...rows, { ...blank }])}><Plus size={18} />{standard ? (sq ? 'Shto pjesë ose shërbim' : 'Add a part or service') : (sq ? 'Shto shërbim tjetër' : 'Add another service')}</button>
+    <button type="button" className="secondary-btn plan-add" onClick={() => { setShown(rows.length); onChange([...rows, { ...blank }]); }}><Plus size={18} />{standard ? (sq ? 'Shto pjesë ose shërbim' : 'Add a part or service') : (sq ? 'Shto shërbim tjetër' : 'Add another service')}</button>
   </div>;
 }
 
 /** Maintenance plans: proposed after the first inspection, reviewed by the admin, approved once by the client. */
-export default function MaintenancePlans({ vehicles, lang, target, onTargetDone, onChanged, onOpen }: { vehicles: Vehicle[]; lang: 'sq' | 'en'; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen?: (target: Target) => void }) {
+export default function MaintenancePlans({ toolbar, vehicles, lang, target, onTargetDone, onChanged, onOpen }: { toolbar?: ReactNode; vehicles: Vehicle[]; lang: 'sq' | 'en'; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen?: (target: Target) => void }) {
   const sq = lang === 'sq';
   const [data, setData] = useState<{ programs: Program[]; plans: Plan[]; approvals: Approval[]; visits: Visit[]; technicians: { id: string; full_name: string }[]; history: { id: string; vehicle_id: string; title: string; next_due: string }[] } | null>(null);
   const [openId, setOpenId] = useState('');
+  const [fromCar, setFromCar] = useState(false); // opened from the vehicle card: closing it goes back there
   const [rows, setRows] = useState<Row[]>([]);
   const [setup, setSetup] = useState({ technician: '', km: '', auto: true, remember: false });
   const [dirty, setDirty] = useState(false);
@@ -136,9 +145,15 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   // From a notification or the vehicle card: straight to that vehicle.
   useEffect(() => {
     if (target?.kind !== 'plans') return;
-    void load().then(next => { if (next && vehicles.some(v => String(v.id) === target.id)) show(target.id, next); onTargetDone?.(); });
+    void load().then(next => { if (next && vehicles.some(v => String(v.id) === target.id)) { show(target.id, next); setFromCar(target.focus === 'vehicle'); window.scrollTo(0, 0); } onTargetDone?.(); });
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The plan is a page of its own: saving it, or going back, closes it.
+  const leave = (done = '') => {
+    setDirty(false); window.scrollTo(0, 0);
+    if (fromCar && onOpen) onOpen({ kind: 'vehicle', id: openId, focus: '.plan-summary' }); else { setOpenId(''); setMsg(done); }
+  };
+  const back = () => { if (!dirty || confirm(sq ? 'Ndryshimet nuk janë ruajtur. Të dilni pa i ruajtur?' : 'The changes are not saved. Leave without saving?')) leave(); };
   const act = async (work: () => PromiseLike<{ error: { message: string } | null }>, done: string) => {
     setBusy(true); setMsg('');
     const { error } = await work();
@@ -153,13 +168,15 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
     const { error } = await supabase!.rpc('start_service_program', { p_vehicle: id, p_fuel: fuel || null });
     setBusy(false);
     if (error) return setMsg(error.message);
-    const next = await load(); if (next) show(id, next); onChanged?.();
+    const next = await load(); if (next) { if (id !== openId) setFromCar(false); show(id, next); } onChanged?.();
   };
-  const save = () => {
+  const save = async () => {
     if (rows.some(r => r.active && !(Number(r.parts) + Number(r.labour) > 0)) && !confirm(sq ? 'Disa shërbime nuk kanë çmim. Klienti do t’i shohë si falas. Të vazhdohet?' : 'Some services have no price. The client will see them as free. Continue?')) return;
-    void act(() => supabase!.rpc('save_service_program', { p_vehicle: openId, p_technician: setup.technician || null, p_km_month: Number(setup.km) || null, p_auto: setup.auto, p_remember: setup.remember,
+    const plate = vehicles.find(v => String(v.id) === openId)?.plate || '', approved = data?.approvals.find(a => a.vehicle_id === openId)?.status === 'accepted';
+    const done = await act(() => supabase!.rpc('save_service_program', { p_vehicle: openId, p_technician: setup.technician || null, p_km_month: Number(setup.km) || null, p_auto: setup.auto, p_remember: setup.remember,
       p_items: rows.map(r => ({ id: r.id || null, code: r.code || null, frequency: r.frequency, name: r.name, name_en: r.name_en, interval_km: Number(r.km) || null, interval_months: Number(r.months) || null, last_done_km: r.lastKm.trim() ? Number(r.lastKm) : null, last_done_at: r.lastAt || null, parts_price: Number(r.parts) || 0, labour_price: Number(r.labour) || 0, active: r.active })) }),
       sq ? 'Plani u ruajt.' : 'Plan saved.');
+    if (done) leave(`${plate}: ${sq ? 'plani u ruajt.' : 'the plan was saved.'}${approved ? '' : sq ? ' Hapeni përsëri për t’ia dërguar klientit.' : ' Open it again to send it to the client.'}`);
   };
   const openStandard = async () => {
     setMsg(''); setRemoved([]);
@@ -183,7 +200,7 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
         const x = r.id ? await supabase!.from('service_templates').update(body).eq('id', r.id) : await supabase!.from('service_templates').insert({ ...body, organization_id: me.organization_id });
         if (x.error) throw x.error;
       }
-      await openStandard(); setMsg(sq ? 'Databaza u ruajt.' : 'Database saved.');
+      setStandard(null); setMsg(sq ? 'Databaza u ruajt.' : 'Database saved.'); window.scrollTo(0, 0);
     } catch (e: any) { setMsg(e?.message || 'Error'); }
     setBusy(false);
   };
@@ -213,7 +230,7 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
     const v = car(openId), p = data.programs.find(x => x.vehicle_id === openId), a = approvalOf(openId), visit = data.visits.find(x => x.vehicle_id === openId);
     const total = rows.filter(r => r.active).reduce((n, r) => n + (Number(r.parts) || 0) + (Number(r.labour) || 0), 0);
     return <div className="panel plan-page">
-      <div className="plan-head"><button type="button" className="secondary-btn" onClick={() => { setOpenId(''); setMsg(''); }}><ArrowLeft size={18} />{sq ? 'Planet' : 'Plans'}</button>
+      <div className="plan-head"><button type="button" className="secondary-btn" onClick={back}><ArrowLeft size={18} />{fromCar ? (sq ? 'Automjeti' : 'Vehicle') : (sq ? 'Planet' : 'Plans')}</button>
         <h2>{v?.plate || '—'} <small>{v?.make} {v?.model}</small></h2>{p && <span className={`plan-state ${state(p)[0]}`}>{state(p)[1]}</span>}</div>
       {notice}
       {!p ? <><p>{sq ? 'Ky automjet nuk ka ende plan. Ai krijohet vetë pas inspektimit të parë, ose mund ta krijoni tani.' : 'This vehicle has no plan yet. It is made automatically after the first inspection, or you can create it now.'}</p>
@@ -231,7 +248,7 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
         <div className="plan-options">
           <label><input type="checkbox" checked={setup.auto} onChange={e => { setDirty(true); setSetup({ ...setup, auto: e.target.checked }); }} />{sq ? 'Krijo urdhrin e punës dhe takimin vetë, 10 ditë përpara' : 'Create the work order and appointment automatically, 10 days ahead'}</label>
           <label><input type="checkbox" checked={setup.remember} onChange={e => { setDirty(true); setSetup({ ...setup, remember: e.target.checked }); }} />{sq ? `Përdor këto vlera për çdo ${v?.make || ''} ${v?.model || ''} të ri` : `Use these values for every new ${v?.make || ''} ${v?.model || ''}`}</label></div>
-        <div className="parts-actions"><button type="button" className="primary-btn" disabled={busy || (!dirty && p.status !== 'review')} onClick={save}>{p.status === 'review' ? (sq ? 'Ruaj dhe aktivizo planin' : 'Save and activate the plan') : (sq ? 'Ruaj planin' : 'Save plan')}</button></div>
+        <div className="parts-actions"><button type="button" className="primary-btn" disabled={busy || (!dirty && p.status !== 'review')} onClick={() => void save()}>{p.status === 'review' ? (sq ? 'Ruaj dhe aktivizo planin' : 'Save and activate the plan') : (sq ? 'Ruaj planin' : 'Save plan')}</button></div>
         {p.status !== 'paused' && <section className="order-section plan-timeline"><strong>{sq ? 'Kalendari i vizitave' : 'Visit timeline'}</strong>
           <p className="muted">{sq ? 'Shërbimet bashkohen në sa më pak vizita. Një shërbim mund të bëhet më herët, por jo më vonë se afati.' : 'Services are grouped into as few visits as possible. A service may be done earlier, but not after it is due.'}</p>
           <label>{sq ? 'Sa më herët mund të bëhet një shërbim' : 'How much earlier a service may be done'}<select value={p.group_days} disabled={busy || dirty} onChange={e => void act(() => supabase!.rpc('set_service_grouping', { p_vehicle: openId, p_days: Number(e.target.value) }), sq ? 'Kalendari u përditësua.' : 'Timeline updated.')}>
@@ -261,11 +278,11 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
   // Due dates written by hand in the history, or plans of vehicles that have no automatic plan yet.
   const loose = [...data.plans.filter(x => x.active && x.expected_at && !data.programs.some(p => p.vehicle_id === x.vehicle_id)).map(x => ({ id: x.id, vehicle: x.vehicle_id, name: x.name, date: x.expected_at! })),
     ...data.history.map(h => ({ id: h.id, vehicle: h.vehicle_id, name: h.title, date: h.next_due }))].filter(x => car(x.vehicle));
-  return <div className="panel plan-page">
+  return <>{toolbar}<div className="panel plan-page">
     <div className="plan-head"><h2>{sq ? 'Planet e mirëmbajtjes' : 'Maintenance plans'}</h2><button type="button" className="secondary-btn" onClick={() => void openStandard()}>{sq ? 'Databaza e pjesëve' : 'Parts database'}</button></div>
     <p className="muted">{sq ? 'Pas inspektimit të parë krijohet një propozim. Ju caktoni intervalet, klienti miraton shpenzimet, dhe urdhri i punës me takimin krijohet 10 ditë përpara afatit.' : 'A proposal is made after the first inspection. You set the intervals, the client approves the costs, and the work order with its appointment is created 10 days before the due date.'}</p>
     {notice}
-    {list.length > 0 ? <div className="plan-list">{list.map(p => { const v = car(p.vehicle_id)!, n = next(p.vehicle_id), late = n && n.expected_at! < today(); return <button type="button" className="plan-card" key={p.vehicle_id} onClick={() => { setMsg(''); show(p.vehicle_id, data); }}>
+    {list.length > 0 ? <div className="plan-list">{list.map(p => { const v = car(p.vehicle_id)!, n = next(p.vehicle_id), late = n && n.expected_at! < today(); return <button type="button" className="plan-card" key={p.vehicle_id} onClick={() => { setMsg(''); setFromCar(false); show(p.vehicle_id, data); window.scrollTo(0, 0); }}>
       <span><b>{v.plate}</b><small>{v.make} {v.model}</small></span>
       <span>{p.status !== 'review' && n ? <><small>{sq ? 'Servisi i radhës' : 'Next service'}</small><b className={late ? 'late' : ''}>{dateText(day(n.expected_at!), lang)}</b><small>{sq ? n.name : n.name_en || n.name}</small></> : <small>{data.plans.filter(x => x.vehicle_id === p.vehicle_id).length} {sq ? 'shërbime' : 'services'}</small>}</span>
       <em className={`plan-state ${state(p)[0]}`}>{state(p)[1]}</em></button>; })}</div>
@@ -275,5 +292,5 @@ export default function MaintenancePlans({ vehicles, lang, target, onTargetDone,
     {timeline && timeline.visits.length > 0 && <section className="order-section plan-timeline"><strong>{sq ? 'Kalendari i vizitave' : 'Visit timeline'}</strong>
       <p className="muted">{sq ? 'Automjetet e të njëjtit klient vijnë në të njëjtën ditë kur afatet e lejojnë.' : 'Vehicles of the same client come on the same day when their dates allow it.'}</p>{summary}<ServiceTimeline visits={timeline.visits} showVehicle onOpenOrder={openOrder} /></section>}
     {loose.length > 0 && <section className="order-section"><strong>{sq ? 'Afate të shënuara me dorë' : 'Dates entered by hand'}</strong><ul className="line-list">{loose.map(x => <li key={x.id}><b>{car(x.vehicle)!.plate}</b><span>{say(x.name, lang)} · {dateText(day(x.date), lang)}</span></li>)}</ul></section>}
-  </div>;
+  </div></>;
 }

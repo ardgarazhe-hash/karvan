@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { conditions, conditionText, dateText, fuelText, fuels, levelText, numberLocale, sayError, usageText, useLang } from '@/lib/language';
 
@@ -7,12 +8,12 @@ type Method = 'day' | 'reading' | 'month';
 type Inputs = { method: Method; kmDay: string; days: string; pastKm: string; pastDate: string; month: string };
 type Service = { sq: string; en: string; km: number | null; months: number | null; custom: boolean; expected_at: string | null; price: number; per_year: number };
 type Result = { level: string; km_month: number; services: Service[] };
-type Props = { vehicle: { id: string | number; km: number; usage_category?: string; fuel?: string }; onPlanned: () => void; onOpenPlan: () => void };
+type Props = { onBack: () => void; vehicle: { id: string | number; plate: string; make: string; model: string; km: number; usage_category?: string; fuel?: string }; onPlanned: () => void; onOpenPlan: () => void };
 
 const empty: Inputs = { method: 'day', kmDay: '', days: '6', pastKm: '', pastDate: '', month: '' };
 
-/** How much and how hard the vehicle works. The answers give the km per month and the maintenance plan. */
-export default function UsagePlan({ vehicle, onPlanned, onOpenPlan }: Props) {
+/** A page of its own: how much and how hard the vehicle works. The answers give the km per month and the maintenance plan. */
+export default function UsagePlan({ vehicle, onBack, onPlanned, onOpenPlan }: Props) {
   const [lang] = useLang();
   const sq = lang === 'sq';
   const id = String(vehicle.id);
@@ -59,7 +60,8 @@ export default function UsagePlan({ vehicle, onPlanned, onOpenPlan }: Props) {
   const yearly = result?.services.reduce((sum, s) => sum + Number(s.price) * Number(s.per_year), 0) || 0;
   const methods: [Method, string][] = [['day', sq ? 'Nga dita e punës' : 'From a working day'], ['reading', sq ? 'Nga një kilometrazh i mëparshëm' : 'From an earlier reading'], ['month', sq ? 'E di sa km në muaj' : 'I know the km per month']];
   return <section className="panel plan-page usage-plan">
-    <div className="plan-head"><h2>{sq ? 'Përdorimi dhe plani i mirëmbajtjes' : 'Usage and maintenance plan'}</h2>
+    <div className="plan-head"><button type="button" className="secondary-btn" onClick={onBack}><ArrowLeft size={18} />{sq ? 'Automjeti' : 'Vehicle'}</button>
+      <h2>{vehicle.plate} <small>{vehicle.make} {vehicle.model} · {sq ? 'Përdorimi dhe plani' : 'Usage and plan'}</small></h2>
       {status && <button type="button" className="secondary-btn" onClick={onOpenPlan}>{sq ? 'Hap planin' : 'Open plan'}</button>}</div>
     <p className="muted">{sq ? 'Përgjigjuni si punon automjeti. Aplikacioni llogarit kilometrat dhe sa shpesh ndërrohet çdo pjesë.' : 'Answer how the vehicle works. The app works out the km and how often each part is changed.'}</p>
     {ready && <>

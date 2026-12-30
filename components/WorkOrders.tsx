@@ -96,7 +96,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   const [title, setTitle] = useState('');
   const [complaint, setComplaint] = useState('');
   const [priority, setPriority] = useState('info');
-  const [visitType, setVisitType] = useState('diagnosis');
+  const [visitType, setVisitType] = useState('repair');
   const [appointment, setAppointment] = useState('');
   const [duration, setDuration] = useState('60');
   const [instructions, setInstructions] = useState('');
@@ -110,7 +110,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
     : o.technician_submitted_at ? 'final_check'
     : o.status === 'open' && ['client', 'declined', 'payment'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
     : o.parts_waiting_since || o.parts_missing || o.status === 'waiting_parts' ? 'parts' : accepted(o) ? 'repair' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
-    : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : 'repair';
+    : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : o.visit_type === 'diagnosis' && !quoted(o) ? 'inspection' : 'repair';
   const group = (o: Order): Group => {
     const r = road(o);
     if (r === 'ready' || (o.status === 'cancelled' && o.ready_at && !o.handed_over_at && o.vehicles?.stage === 'ready')) return technicians.some(t => t.id === o.assigned_to) ? 'technician' : 'you';
@@ -278,7 +278,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
       setTitle('');
       setComplaint('');
       setPriority('info');
-      setVisitType('diagnosis');
+      setVisitType('repair');
       setAppointment('');
       setDuration('60');
       setInstructions('');
@@ -374,6 +374,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
     if (road(order) === 'visit') return sq ? 'Vizita e dytë' : 'Second visit';
     if (order.ready_at && !order.handed_over_at && order.vehicles?.stage === 'ready') return sq ? 'Gati për dorëzim' : 'Ready for pickup';
     if (order.technician_submitted_at && order.status === 'in_progress') return sq ? 'Kontrolli përfundimtar' : 'Final check';
+    if (road(order) === 'inspection' && order.status === 'in_progress') return stageText('inspection', lang);
     const labels: Record<string, string> = {
       draft: sq ? 'Skicë' : 'Draft',
       open: sq ? 'Hapur' : 'Open',
@@ -466,9 +467,10 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
             <label style={labelStyle}>
               {sq ? 'Lloji i vizitës' : 'Visit type'}
               <select style={inputStyle} value={visitType} onChange={e => setVisitType(e.target.value)}>
-                <option value="diagnosis">{sq ? 'Diagnostikim' : 'Diagnosis'}</option>
                 <option value="repair">{sq ? 'Riparim / servis' : 'Repair / service'}</option>
+                <option value="diagnosis">{sq ? 'Diagnostikim' : 'Diagnosis'}</option>
               </select>
+              {visitType === 'diagnosis' && <small className="muted">{sq ? 'Për listën e kontrollit dhe ofertën e klientit, krijoni një inspektim te Inspektimet.' : 'For the checklist and the client’s quote, create an inspection under Inspections.'}</small>}
             </label>
 
             <label style={labelStyle}>

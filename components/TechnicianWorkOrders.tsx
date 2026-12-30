@@ -16,7 +16,7 @@ import type { Visit } from './ServiceVisit';
 type Order = Pause & {
   id: string; order_number: string; title: string; complaint: string | null; resolution: string | null; status: string; priority: string | null;
   appointment_at: string | null; completed_at: string | null; procedure_instructions: string | null; checklist: CheckItem[] | null; technician_notes: string | null; technician_submitted_at: string | null;
-  odometer_out: number | null; vehicle_id: string; source_inspection_id: string | null; parent_order_id: string | null; planned_service: boolean; appointment_state: Visit['appointment_state']; evaluation: Finding[] | null; remaining_codes: string[] | null;
+  odometer_out: number | null; vehicle_id: string; source_inspection_id: string | null; parent_order_id: string | null; planned_service: boolean; visit_type: string; appointment_state: Visit['appointment_state']; evaluation: Finding[] | null; remaining_codes: string[] | null;
   ready_at: string | null; handed_over_at: string | null;
   vehicles: { stage: string | null; registration: string; make: string; model: string; model_year: number | null; engine: string | null; vin: string | null; current_odometer: number | null } | null;
 };
@@ -24,6 +24,8 @@ type Check = { id: string; started_at: string; visit_waiting: boolean; payment_w
 type Group = 'todo' | 'waiting' | 'review' | 'done';
 type Props = { lang: Lang; name: string; target?: Target | null; onTargetDone?: () => void; onChanged?: () => void; onOpen: (target: Target) => void };
 
+/** An order for a diagnosis only: nothing is repaired in it. */
+const checking = (o: Order) => o.visit_type === 'diagnosis' && !o.source_inspection_id && !o.parent_order_id && !o.planned_service;
 const isPaused = (o: Order) => !!o.parts_waiting_since || !!o.parts_missing || o.status === 'waiting_parts';
 const planned = (o: Order) => o.second_visit_at || o.appointment_at;
 /** Finished, and the client still has to get the vehicle back. */
@@ -50,7 +52,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
     if (!supabase) { setError('Lidhja me databazën nuk është konfiguruar.'); return []; }
     const [w, i] = await Promise.all([
       supabase.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,priority,appointment_at,completed_at,procedure_instructions,checklist,technician_notes,technician_submitted_at,odometer_out,vehicle_id,source_inspection_id,parent_order_id,evaluation,remaining_codes,parts_waiting_since,parts_missing,parts_note,second_visit_at,planned_service,appointment_state,ready_at,handed_over_at,vehicles!work_orders_vehicle_id_fkey(stage,registration,make,model,model_year,engine,vin,current_odometer)')
+        .select('id,order_number,title,complaint,resolution,status,priority,appointment_at,completed_at,procedure_instructions,checklist,technician_notes,technician_submitted_at,odometer_out,vehicle_id,source_inspection_id,parent_order_id,evaluation,remaining_codes,parts_waiting_since,parts_missing,parts_note,second_visit_at,planned_service,visit_type,appointment_state,ready_at,handed_over_at,vehicles!work_orders_vehicle_id_fkey(stage,registration,make,model,model_year,engine,vin,current_odometer)')
         .order('appointment_at', { ascending: true, nullsFirst: false }),
       supabase.from('inspections').select('id,started_at,visit_waiting,payment_waiting,visit_at,visit_place,vehicles(registration,make,model),inspection_results(result)').neq('status', 'closed').order('started_at')
     ]);
@@ -145,7 +147,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
   const today = (o: Order) => !!planned(o) && new Date(planned(o)!).toDateString() === new Date().toDateString();
   const state = (o: Order): [string, string] => { const g = groupOf(o); return toHandOver(o) ? ['ready', sq ? 'Gati për dorëzim' : 'Ready for pickup'] : g === 'done' ? ['ready', sq ? 'Përfunduar' : 'Completed'] : g === 'review' ? ['ready', sq ? 'Në shqyrtim' : 'Under review']
     : isPaused(o) ? ['maintenance', sq ? 'Në pritje të pjesëve' : 'Waiting for parts'] : g === 'waiting' ? ['maintenance', sq ? 'Vizita e dytë' : 'Second visit']
-    : o.status === 'in_progress' ? ['waiting', sq ? 'Në proces' : 'In progress'] : ['attention', sq ? 'Për t’u nisur' : 'To start']; };
+    : o.status === 'in_progress' ? ['waiting', checking(o) ? (sq ? 'Në inspektim' : 'In inspection') : sq ? 'Në proces' : 'In progress'] : ['attention', sq ? 'Për t’u nisur' : 'To start']; };
   const when = (o: Order) => planned(o) ? dateText(new Date(planned(o)!), lang, 'dateTime') : (sq ? 'Pa orar' : 'Not scheduled');
   const km = (n: number | null | undefined) => n == null ? '—' : `${Number(n).toLocaleString(numberLocale(lang))} km`;
   const bar = (done: number, total: number) => <span className="job-progress"><progress max={total || 1} value={done} aria-label={sq ? 'Ecuria' : 'Progress'} /><small>{done}/{total} {sq ? 'pika' : 'points'}</small></span>;
@@ -234,7 +236,7 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
           <JobChecklist items={items} onChange={sent || selected.parts_missing ? undefined : answer} /></section>
         <JobParts key={`parts-${selected.id}`} orderId={selected.id} admin={false} editable={!sent} />
         <PartsPause key={`${selected.id}-${selected.parts_waiting_since}-${selected.second_visit_at}`} order={selected} admin={false} onChanged={() => void pauseChanged()} />
-        <JobFiles key={selected.id} order={selected} editable={!sent && !selected.parts_missing} onCount={setFiles}
+        <JobFiles key={selected.id} order={selected} checking={checking(selected)} editable={!sent && !selected.parts_missing} onCount={setFiles}
           onReport={r => setFields(f => ({ ...f, remaining: r.codes.join(', '), odometer: r.km ? String(r.km) : f.odometer }))} />
         {sent ? <section className="panel"><h2>{sq ? 'Puna e kryer' : 'Work performed'}</h2><p style={{ whiteSpace: 'pre-line' }}>{selected.resolution || '—'}</p>{selected.technician_notes && <p>{selected.technician_notes}</p>}
           <p className="muted">{selected.status === 'completed' ? (sq ? 'Kjo punë është mbyllur.' : 'This job is closed.') : (sq ? 'Kjo punë është dërguar për shqyrtim dhe nuk mund të ndryshohet.' : 'This work has been submitted for review and can no longer be edited.')}</p></section>

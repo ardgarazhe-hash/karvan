@@ -83,6 +83,7 @@ npm run build    # production build
 - Create `.env.local` from `.env.example` with the Supabase URL and public (anon) key.
 - Stop the dev server before running `npm run build`: both write to `.next`.
 - There are no automated tests, and ESLint isn't installed, so `npm run lint` doesn't work yet.
+- `translate="no"` in `app/layout.tsx` stays: a browser that translates the page changes it behind React's back, and the page breaks.
 - Before finishing a change, run `npx tsc --noEmit` and check the affected screen.
 
 ## 3. Technology and structure
@@ -116,7 +117,9 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `app/quote/[token]/page.tsx` | Client's quote page, opened without an account |
 | `components/MaintenancePlans.tsx` | Maintenance plans of the vehicles, and the parts database (how often each part is changed) they are made from |
 | `components/ServiceTimeline.tsx` | The planned visits of the next 12 months, with the services done in each: plans page, client's plan link and client space |
-| `components/UsagePlan.tsx` | Form on the vehicle card: km per month from the daily use, and the maintenance plan made from it |
+| `components/PlanSummary.tsx` | The plan in a few lines on the vehicle card. The plan (`MaintenancePlans`) and the usage form are pages of their own; saving a plan closes it and goes back to where it was opened |
+| `components/UsagePlan.tsx` | The usage form of a vehicle: km per month from the daily use, and the maintenance plan made from it |
+| `components/VehicleParts.tsx` | Vehicle card: the parts, separately for each job |
 | `components/ServiceVisit.tsx`, `components/ServiceLink.tsx` | Client's appointment for a planned service, and the message with the private link |
 | `app/plan/[token]/page.tsx` | Client's maintenance plan: approves the costs and confirms the appointment, without an account |
 | `components/JobChecklist.tsx` | Checklist of a job: done, not needed or problem, with notes |
@@ -240,6 +243,8 @@ Automatic; never set it by hand. `vehicles.stage` says what the vehicle is waiti
 | `codes` | Kode të mbetura | Codes remaining | `attention` |
 | `operational` | Në punë | Operational | `active` |
 
+An inspection that has started (scanned) shows as `inspection` even beside a running repair, and an order of type `diagnosis` made by the admin is an inspection too, never `repair`.
+
 Archived and sold vehicles are left alone. Close, cancel, hand over and monitor only through the database functions `close_work_order`, `cancel_work_order`, `pause_for_parts`, `parts_arrived`, `vehicle_returned`, `hand_over_vehicle` and `monitor_vehicle`.
 
 The database enforces these rules with triggers. Don't work around them in the interface.
@@ -252,7 +257,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Vehicles have two links to `customers`: use `customers!vehicles_customer_id_fkey(name)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
 - Load lists that keep growing with `allRows` and `counted`, ordered by a unique column last. A plain `select` stops at 1000 rows without an error.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql`, `030_wait_for_parts.sql`, `031_payments.sql`, `032_client_space.sql`, `033_technician_hand_over.sql`, `034_grouped_visits.sql` and `035_errors_and_backup.sql` must be run in Supabase before this version of the app is used.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql`, `030_wait_for_parts.sql`, `031_payments.sql`, `032_client_space.sql`, `033_technician_hand_over.sql`, `034_grouped_visits.sql`, `035_errors_and_backup.sql` and `036_first_trial_fixes.sql` must be run in Supabase before this version of the app is used.
 - Signed-out visitors may only call `get_quote`, `respond_quote`, `respond_visit`, `respond_quote_addition`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), `get_invite`, `link_opened`, `report_app_error`, and with the client's plan link `get_service_plan`, `get_plan_timeline`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 
@@ -262,6 +267,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 
 - Stock changes only through `receive_part`, `count_stock` and closing a job; each change is a row in `stock_movements`. Never write `parts.quantity` directly.
 - `job_parts` is separate from the quote lines (`work_order_items`), so stock work never changes a quote. Technicians never see purchase prices.
+- Technicians ask for parts, and take back a request that is not confirmed, only through `request_inspection_part`, `withdraw_inspection_part`, `request_job_part` and `withdraw_job_part`. A name or a number is enough.
 - Part numbers are compared with `part_key()` / `partKey()`: spaces, dots and dashes don't matter.
 
 ### App faults
