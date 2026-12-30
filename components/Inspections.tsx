@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { allRows, counted } from '@/lib/rows';
-import { say, sayError, severityText } from '@/lib/language';
+import { say, priorityText, sayError, severityText } from '@/lib/language';
 import { readReport, type ObdReport } from '@/lib/obd';
 import { ArrowLeft, Check, FileText, Plus, ScanLine, X } from 'lucide-react';
 import CodeScanner from './CodeScanner';
+import PartPicker, { emptyPart, partTyped } from './PartPicker';
+import { partState, priorities, type Priority } from '@/lib/stock';
 import { ReportList, type DriverReport } from './DriverReports';
 import { PauseFields } from './PartsPause';
 import ChecklistEditor from './ChecklistEditor';
@@ -29,9 +31,8 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
   const [docs, setDocs] = useState<any[]>([]);
   const [form, setForm] = useState({ vehicle_id: '', template_id: '', performed_by: '' });
   const [code, setCode] = useState({ fault_code: '', description: '' });
-  const [part, setPart] = useState({ part_number: '', description: '', quantity: '1' });
+  const [part, setPart] = useState(emptyPart);
   const [partMsg, setPartMsg] = useState('');
-  const [partScan, setPartScan] = useState(false);
   const [sending, setSending] = useState(false);
   const [report, setReport] = useState<ObdReport | null>(null);
   const [msg, setMsg] = useState('');
@@ -87,14 +88,14 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
     return task;
   };
   const show = async (i: any) => {
-    typedKm.current = ''; setMsg(''); setPartMsg(''); setPartScan(false); setPart({ part_number: '', description: '', quantity: '1' }); setCode({ fault_code: '', description: '' }); setReport(null); setPause({ on: false, note: '', visit: '' }); setOpen(i); setPoints([]); setCodes([]); setParts([]); setDocs([]); setScan(false); setDriver([]);
+    typedKm.current = ''; setMsg(''); setPartMsg(''); setPart(emptyPart); setCode({ fault_code: '', description: '' }); setReport(null); setPause({ on: false, note: '', visit: '' }); setOpen(i); setPoints([]); setCodes([]); setParts([]); setDocs([]); setScan(false); setDriver([]);
     // Extra information: the inspection opens even if the reports cannot be read.
     void db.from('driver_reports').select('*').eq('inspection_id', i.id).order('created_at').then(({ data }) => setDriver((data || []) as DriverReport[]));
-    const [r, c, p, a] = await Promise.all(['inspection_results', 'diagnostic_records', 'inspection_recommended_parts', 'attachments']
-      .map(t => db.from(t).select('*').eq('inspection_id', i.id)));
-    setPoints((r.data || []).sort((x, y) => (x.position || 0) - (y.position || 0) || (x.category + x.label).localeCompare(y.category + y.label)));
-    setCodes(c.data || []); setParts(p.data || []);
-    setDocs(await Promise.all((a.data || []).map(async d => ({ ...d, url: (await db.storage.from('inspection-reports').createSignedUrl(d.storage_path, 3600)).data?.signedUrl }))));
+    const [r, c, a, p]: any[] = await Promise.all([...['inspection_results', 'diagnostic_records', 'attachments']
+      .map(t => db.from(t).select('*').eq('inspection_id', i.id)), db.rpc('inspection_parts', { p_inspection: i.id })]);
+    setPoints((r.data || []).sort((x: any, y: any) => (x.position || 0) - (y.position || 0) || (x.category + x.label).localeCompare(y.category + y.label)));
+    setCodes(c.data || []); setParts(p.data || []); if (p.error) setPartMsg(p.error.message);
+    setDocs(await Promise.all((a.data || []).map(async (d: any) => ({ ...d, url: (await db.storage.from('inspection-reports').createSignedUrl(d.storage_path, 3600)).data?.signedUrl }))));
   };
   const create = async () => {
     if (!form.vehicle_id || !form.template_id) return setMsg(L('Zgjidh mjetin dhe listën e kontrollit.', 'Select a vehicle and a checklist.'));
@@ -111,16 +112,21 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
     if (r.error) { setMsg(r.error.message); return false; }
     set(a => [...a, r.data]); return true;
   };
-  // A number or a name is enough. The database checks who asks, and for which inspection.
+  // A part in storage, or a new request by name or number. The database checks who asks, and for which inspection.
+  const reloadParts = async (id: string) => { const r = await db.rpc('inspection_parts', { p_inspection: id }); if (r.error) setPartMsg(r.error.message); else setParts(r.data || []); };
   const addPart = async () => {
     const quantity = Number(part.quantity.replace(',', '.'));
-    if (!part.part_number.trim() && !part.description.trim()) { setPartMsg('Enter the name or number of the part.'); return false; }
+    if (!partTyped(part)) { setPartMsg('Enter the name or number of the part.'); return false; }
     if (!(quantity > 0)) { setPartMsg('Enter a valid quantity.'); return false; }
     setSending(true); setPartMsg('');
-    const r = await db.rpc('request_inspection_part', { p_inspection: open.id, p_number: part.part_number, p_name: part.description, p_quantity: quantity });
+    const r = await db.rpc('request_inspection_part', { p_inspection: open.id, p_number: part.stock ? '' : part.number, p_name: part.stock ? '' : part.text, p_quantity: quantity, p_part: part.stock?.id || null, p_priority: part.priority });
     setSending(false);
     if (r.error) { setPartMsg(r.error.message); return false; }
-    setParts(a => [...a, r.data]); setPart({ part_number: '', description: '', quantity: '1' }); return true;
+    setPart(emptyPart); await reloadParts(open.id); return true;
+  };
+  const changePart = async (p: any, patch: { quantity?: number; priority?: Priority }) => {
+    const r = await db.rpc('change_inspection_part', { p_part: p.id, p_quantity: patch.quantity ?? p.quantity, p_priority: patch.priority ?? p.priority });
+    setPartMsg(r.error?.message || ''); await reloadParts(open.id);
   };
   const dropPart = async (id: string) => {
     const r = await db.rpc('withdraw_inspection_part', { p_part: id });
@@ -180,7 +186,7 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
     if (left) return setMsg(L(`Mbeten ${left} pika pa plotësuar.`, `${left} points still to complete.`));
     if (report) return setMsg(L('Konfirmoni ose hiqni të dhënat e raportit.', 'Confirm or discard the report data first.'));
     // A part or a code that was typed but not added is not lost.
-    if ((part.part_number.trim() || part.description.trim()) && !await addPart()) return setMsg(L('Kontrolloni pjesën që keni shkruar.', 'Check the part you have typed.'));
+    if (partTyped(part) && !await addPart()) return setMsg(L('Kontrolloni pjesën që keni shkruar.', 'Check the part you have typed.'));
     if (code.fault_code.trim()) { if (!await add('diagnostic_records', code, setCodes)) return; setCode({ fault_code: '', description: '' }); }
     else if (code.description.trim()) return setMsg(L('Shkruani kodin DTC, ose fshijeni përshkrimin.', 'Enter the DTC code, or clear the description.'));
     if (!docs.some(d => !d.mime_type?.startsWith('image/')) && !window.confirm(L('Nuk keni ngarkuar raportin OBD. Të vazhdoj pa të?', 'No OBD report has been uploaded. Continue without it?'))) return;
@@ -304,15 +310,19 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
           {!locked && <div className="add-line"><input placeholder={L('Kodi', 'Code')} aria-label={L('Kodi', 'Code')} value={code.fault_code} onChange={e => setCode({ ...code, fault_code: e.target.value.toUpperCase() })} />
             <input placeholder={L('Përshkrimi', 'Description')} aria-label={L('Përshkrimi', 'Description')} value={code.description} onChange={e => setCode({ ...code, description: e.target.value })} />
             <button type="button" className="secondary-btn" onClick={async () => { if (!code.fault_code.trim()) return setMsg(L('Shkruani kodin DTC.', 'Enter the DTC code.')); if (await add('diagnostic_records', code, setCodes)) setCode({ fault_code: '', description: '' }); }}>{L('Shto kodin', 'Add code')}</button></div>}</section>
-        <section className="panel"><h2>{L('Pjesët e nevojshme', 'Required parts')} <span className="count">{parts.length}</span></h2>
-          {parts.length ? <ul className="line-list">{parts.map(p => <li key={p.id}><b>{p.quantity} ×</b><span>{p.part_number}{p.description && ` · ${p.description}`}</span>{!locked && <button type="button" className="icon-btn" aria-label={`${L('Hiq', 'Remove')}: ${p.part_number}`} onClick={() => void dropPart(p.id)}><X size={16} /></button>}</li>)}</ul> : <p className="muted">{L('Asnjë pjesë.', 'No parts.')}</p>}
-          {!locked && <p className="muted">{L('Kërkesa për pjesët i shkon administratorit kur dërgoni inspektimin.', 'The request for these parts goes to the admin when you send the inspection.')}</p>}
-          {!locked && <form className="add-line three" onSubmit={e => { e.preventDefault(); void addPart(); }}>{(['description', 'part_number', 'quantity'] as const).map(k => { const label = { part_number: L('Numri (nëse e dini)', 'Number (if you know it)'), description: L('Emri i pjesës', 'Part name'), quantity: L('Sasia', 'Quantity') }[k]; return <input key={k} placeholder={label} aria-label={label} inputMode={k === 'quantity' ? 'decimal' : undefined} maxLength={200} value={part[k]} onChange={e => setPart({ ...part, [k]: e.target.value })} />; })}
-            <button type="button" className="secondary-btn" onClick={() => setPartScan(true)}><ScanLine size={18} />{L('Skano numrin', 'Scan the number')}</button>
-            <button type="submit" className="primary-btn" disabled={sending}>{L('Shto pjesën', 'Add part')}</button></form>}
-          {partMsg && <p role="alert" className="form-error">{sayError(partMsg, lang)}</p>}</section>
       </div>
       <div className="inspection-main">
+        <section className="panel needed-parts"><div className="category-head"><h2>{L('Pjesët e nevojshme', 'Required parts')} <span className="count">{parts.length}</span></h2></div>
+          {parts.length ? <ul className="needed-list">{parts.map(p => { const s = partState(p.state, lang === 'sq'); return <li key={p.id} className={p.priority}>
+            <span><b>{p.description || p.part_number}</b><small>{[p.description && p.part_number, p.location && `${L('Rafti', 'Shelf')} ${p.location}`].filter(Boolean).join(' · ')}</small></span>
+            <em className={`status ${s.tone}`}>{s.label}</em>
+            {locked ? <><b>{Number(p.quantity).toLocaleString(numberLocale(lang))} ×</b><em className={`status ${p.priority === 'urgent' ? 'attention' : p.priority === 'later' ? 'archived' : 'maintenance'}`}>{priorityText(p.priority, lang)}</em></> : <>
+              <input inputMode="decimal" aria-label={`${L('Sasia', 'Quantity')}: ${p.description || p.part_number}`} key={p.quantity} defaultValue={String(Number(p.quantity))} onBlur={e => { const n = Number(e.target.value.replace(',', '.')); if (n !== Number(p.quantity)) void changePart(p, { quantity: n || 0 }); }} />
+              <select aria-label={`${L('Përparësia', 'Priority')}: ${p.description || p.part_number}`} value={p.priority} onChange={e => void changePart(p, { priority: e.target.value as Priority })}>{priorities.map(x => <option key={x} value={x}>{priorityText(x, lang)}</option>)}</select>
+              <button type="button" className="icon-btn" aria-label={`${L('Hiq', 'Remove')}: ${p.description || p.part_number}`} onClick={() => void dropPart(p.id)}><X size={18} /></button></>}</li>; })}</ul> : <p className="muted">{L('Asnjë pjesë.', 'No parts.')}</p>}
+          {!locked && <><PartPicker draft={part} busy={sending} onChange={setPart} onAdd={() => void addPart()} label={L('Shto pjesën', 'Add part')} />
+            <p className="muted">{L('Kërkesa për pjesët i shkon administratorit kur dërgoni inspektimin.', 'The request for these parts goes to the admin when you send the inspection.')}</p></>}
+          {partMsg && <p role="alert" className="form-error">{sayError(partMsg, lang)}</p>}</section>
         {groups.map(({ category, rows }) => { const left = rows.filter(p => p.result === 'pending'); return <section className="panel" key={category}>
           <div className="category-head"><h2>{say(category, lang)} <span className={`count ${left.length ? '' : 'full'}`}>{left.length ? `${rows.length - left.length}/${rows.length}` : <Check size={15} aria-label={L('Plotësuar', 'Complete')} />}</span></h2>
             {!locked && left.length > 1 && <button type="button" className="text-btn" onClick={() => left.forEach(p => point(p.id, { result: 'ok', severity: 'info' }))}>{L('Të tjerat në rregull', 'Rest are OK')}</button>}</div>
@@ -335,7 +345,6 @@ export default function Inspections({ lang, admin, vehicles, target, onTargetDon
           <button type="button" className="primary-btn" onClick={() => void close()}>{L('Konfirmo dhe dërgo për shqyrtim', 'Confirm and send for review')}</button></div>}
       </div>
     </div>}
-    {partScan && <CodeScanner onClose={() => setPartScan(false)} onCode={text => { setPartScan(false); setPart(p => ({ ...p, part_number: text })); }} />}
     {scan && <CodeScanner onClose={() => setScan(false)} onCode={code => void confirmScan(code)} />}
   </div>;
 }

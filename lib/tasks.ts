@@ -12,6 +12,9 @@ export type Target = { kind: 'order' | 'inspection' | 'assign' | 'vehicle' | 'pl
 /** One next step. "mine" means the signed-in person has to act; the others are for information. */
 export type Task = { key: string; vehicleId: string; plate: string; step: string; detail?: string; mine: boolean; ring: boolean; target: Target };
 
+/** Plans, planned services and visits have a window of their own in the notifications. */
+export const isPlanned = (t: Task) => /^(plan|service_|visit_(send|client|change|confirmed|missed|waiting|quote)|payment_waiting)/.test(t.step);
+
 // Planned services are also prepared every morning by the database; this covers projects without that timer.
 let lastRun = 0;
 let missed = 0;
@@ -21,7 +24,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
   const sb = supabase!;
   if (Date.now() - lastRun > 36e5) { lastRun = Date.now(); await sb.rpc('run_service_plans'); }
   const [w, i, q, v, e, z] = await Promise.all([
-    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,parts_missing,second_visit_at,extended_at,planned_service,visit_type,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
+    sb.from('work_orders').select('id,vehicle_id,status,assigned_to,appointment_at,technician_submitted_at,ready_at,handed_over_at,source_inspection_id,parent_order_id,parts_waiting_since,parts_missing,second_visit_at,extended_at,planned_service,visit_type,planned_confirmed_at,appointment_state,appointment_sent_at,appointment_wish,client_confirmed_at,labour_cost,parts_cost,vehicles!work_orders_vehicle_id_fkey(registration,stage)')
       .or('status.not.in.(completed,cancelled),and(ready_at.not.is.null,handed_over_at.is.null)').order('created_at', { ascending: false }),
     sb.from('inspections').select('id,vehicle_id,performed_by,visit_waiting,payment_waiting,visit_at,vehicles(registration)').neq('status', 'closed'),
     admin ? allRows(() => sb.from('quotes').select('id,work_order_id,status,total,expires_at', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')) : null,
@@ -41,9 +44,10 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
 
   // Stock is extra information: the job steps still show if it cannot be read.
   const [needed, late, asked, unpaid] = admin ? await Promise.all([sb.rpc('job_parts_status'), sb.from('part_orders').select('id,supplier,expected_at').eq('status', 'ordered').lt('expected_at', localDate()),
-    allRows(() => sb.from('job_parts').select('id,work_order_id,confirmed_at,work_orders!inner(status)', counted).or('confirmed_at.is.null,and(approved_at.is.null,client_state.is.null)').not('work_orders.status', 'in', '(completed,cancelled)').order('id')), sb.rpc('payments_overview')]) : [null, null, null, null];
+    allRows(() => sb.from('job_parts').select('id,work_order_id,confirmed_at,priority,work_orders!inner(status)', counted).or('confirmed_at.is.null,and(approved_at.is.null,client_state.is.null)').not('work_orders.status', 'in', '(completed,cancelled)').order('id')), sb.rpc('payments_overview')]) : [null, null, null, null];
   const blocking = ((unpaid?.data || []) as Charge[]).filter(c => c.blocking); // accepted work that waits for its payment
   const requests = new Set((asked?.data || []).filter((x: any) => !x.confirmed_at).map((x: any) => x.work_order_id as string)); // parts that wait for price and availability
+  const urgent = new Set((asked?.data || []).filter((x: any) => !x.confirmed_at && x.priority === 'urgent').map((x: any) => x.work_order_id as string));
   const offers = new Set((asked?.data || []).filter((x: any) => x.confirmed_at).map((x: any) => x.work_order_id as string)); // confirmed during the repair, the client was not asked yet
   const needs = ((needed?.data || []) as JobPart[]).filter(n => n.counted && n.state !== 'used');
   for (const o of (late?.data || []) as any[])
@@ -89,7 +93,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       continue;
     }
     if (o.status === 'draft') { if (admin) add('assign', true, '', o.appointment_at, true, 'assign'); continue; }
-    if (o.status !== 'open' && requests.has(o.id)) add('confirm_parts', true, 'requests', undefined, true, 'stock');
+    if (o.status !== 'open' && requests.has(o.id)) add(urgent.has(o.id) ? 'confirm_urgent' : 'confirm_parts', true, 'requests', undefined, true, 'stock');
     if (o.status !== 'open' && offers.has(o.id)) add('extra_send', true, '.quote-additions');
     const extras = ((e?.data || []) as any[]).filter(x => x.work_order_id === o.id), extra = extras[0];
     if (extra?.status === 'sent') {
@@ -99,6 +103,9 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
     } else if (extra?.status === 'declined' && !o.technician_submitted_at) add('extra_declined', false, '.quote-additions', extra.responded_at, true);
     if (o.technician_submitted_at) { add('final_check', admin, admin ? '.closing-panel' : ''); continue; }
 
+    // A planned service becomes a job only after the admin and then the client have confirmed it.
+    if (o.planned_service && o.status === 'open' && !o.planned_confirmed_at) { if (admin) add('plan_confirm', true, '.visit-panel', o.appointment_at || undefined); continue; }
+    if (o.planned_service && o.status === 'approved' && o.appointment_state !== 'confirmed' && !admin) continue;
     // The client's appointment for a planned service. The date is part of the key: a new time is a new notification.
     if (o.planned_service && ['open', 'approved'].includes(o.status) && o.appointment_at && !o.parts_waiting_since && !visit) {
       const at = new Date(o.appointment_at), start = new Date(); start.setHours(0, 0, 0, 0);
@@ -110,7 +117,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       else if (o.appointment_sent_at) book('visit_client', false, false);
       else book('visit_send', true, true);
       if (o.status === 'open') {
-        if (o.client_confirmed_at) { add('approve', true, '.assign-panel'); continue; }
+        if (o.client_confirmed_at) { if (o.appointment_state === 'confirmed') add('approve', true, '.assign-panel'); continue; }
         if (!known || approval(o.vehicle_id)?.status === 'sent' || (!o.appointment_sent_at && o.appointment_state === 'proposed')) continue; // the same message asks for the approval
       } else if (at > today) continue;
     }
@@ -135,7 +142,7 @@ async function loadTasks(admin: boolean): Promise<Task[] | null> {
       const quote = (q?.data || []).find((x: any) => x.work_order_id === o.id) as any;
       if (quote?.status === 'sent') {
         if (new Date(quote.expires_at) < new Date()) add('expired', true, '.quote-editor'); else add('client', false, '.quote-editor', quote.expires_at);
-      } else if (requests.has(o.id)) add('confirm_parts', true, 'requests', undefined, true, 'stock');
+      } else if (requests.has(o.id)) add(urgent.has(o.id) ? 'confirm_urgent' : 'confirm_parts', true, 'requests', undefined, true, 'stock');
       else if (o.client_confirmed_at && (!quote || (quote.status === 'accepted' && Number(quote.total) + extras.filter(x => x.status === 'accepted').reduce((n, x) => n + Number(x.total), 0) + 0.005 >= Number(o.labour_cost) + Number(o.parts_cost)))) {
         add('accepted', true, '.assign-panel'); // accepted, but the technician was not available
       } else add(quote?.status === 'declined' ? 'declined' : 'quote', true, '.quote-editor');

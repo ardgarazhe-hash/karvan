@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { dateText, numberLocale, say, sayError, useLang } from '@/lib/language';
-import { localDay, partState, type JobPart, type Part, type PartRequest } from '@/lib/stock';
+import { dateText, numberLocale, say, priorityText, sayError, useLang } from '@/lib/language';
+import { localDay, partState, priorities, type JobPart, type Part, type PartRequest } from '@/lib/stock';
 import type { Target } from '@/lib/tasks';
 
 type Entry = { quantity?: string; price?: string; date?: string };
@@ -39,8 +39,10 @@ export default function PartRequests({ rows, parts, needs, onLink, onNew, onChan
   };
 
   if (!rows.length) return <p className="panel empty">{sq ? 'Nuk ka kërkesa për pjesë.' : 'There are no part requests.'}</p>;
-  return <>{[...new Set(rows.map(r => r.work_order_id))].map(order => {
-    const own = rows.filter(r => r.work_order_id === order), job = own[0].work_orders, ready = own.filter(r => values(r).price.trim() !== '');
+  // Jobs with urgent parts come first.
+  const rank = (order: string) => Math.min(...rows.filter(r => r.work_order_id === order).map(r => priorities.indexOf(r.priority)));
+  return <>{[...new Set(rows.map(r => r.work_order_id))].sort((a, b) => rank(a) - rank(b)).map(order => {
+    const own = rows.filter(r => r.work_order_id === order).sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority)), job = own[0].work_orders, ready = own.filter(r => values(r).price.trim() !== '');
     const during = job.status !== 'open', asks = during && !!job.client_confirmed_at && (!!job.source_inspection_id || !!job.parent_order_id || job.planned_service);
     const found = during ? [] : [...new Set((job.evaluation || []).map(f => say(f.source, lang)))];
     return <section className="panel stock-panel part-request" id={`request-${order}`} key={order}>
@@ -51,6 +53,7 @@ export default function PartRequests({ rows, parts, needs, onLink, onNew, onChan
         : (sq ? 'Kërkuar gjatë riparimit. Kjo punë nuk ka ofertë, prandaj pjesa shtohet sapo ta konfirmoni.' : 'Requested during the repair. This job has no quote, so the part is added as soon as you confirm it.')}</p>}
       {own.map(r => { const v = values(r), tag = partState(v.state, sq); return <div className="request-row" key={r.id}>
         <div className="request-part"><b>{sq ? r.description : r.description_en || r.description}</b>
+          {r.priority !== 'normal' && <span className={`status ${r.priority === 'urgent' ? 'attention' : 'archived'}`}>{priorityText(r.priority, lang)}</span>}
           <span className={`status ${tag.tone}`}>{tag.label}</span>
           {v.part && <small>{[v.part.name !== r.description && v.part.name, v.part.codes[0], `${sq ? 'Gjendja' : 'In stock'}: ${num(v.part.quantity)}`, v.part.reserved > 0 && `${sq ? 'Rezervuar' : 'Reserved'}: ${num(v.part.reserved)}`, v.part.location && `${sq ? 'Rafti' : 'Shelf'} ${v.part.location}`, v.part.purchase_price > 0 && `${sq ? 'Blerja' : 'Purchase'}: ${num(v.part.purchase_price)} EUR`].filter(Boolean).join(' · ')}</small>}</div>
         <div className="request-fields">

@@ -655,7 +655,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
      .select("id,vehicle_id,title,performed_at,odometer,next_due",counted)
      .not("next_due","is",null).order("id")),
     allRows(()=>supabase!.from("work_orders")
-     .select("id,vehicle_id,order_number,title,complaint,status,appointment_at,visit_type,duration_minutes,technician_name,second_visit_at,parts_waiting_since,parts_note,planned_service,appointment_state",counted)
+     .select("id,vehicle_id,order_number,title,complaint,status,appointment_at,visit_type,duration_minutes,technician_name,second_visit_at,parts_waiting_since,parts_note,planned_service,planned_confirmed_at,appointment_state",counted)
      .or("appointment_at.not.is.null,second_visit_at.not.is.null,parts_waiting_since.not.is.null")
      .neq("status","cancelled")
      .order("appointment_at",{ascending:true}).order("id")),
@@ -742,7 +742,7 @@ function ServiceCalendar({vehicles,lang,target,onTargetDone,onChanged,onOpenOrde
       source:"appointment" as const,
       dueKm:null,
       status:order.status,
-      visitState:order.planned_service&&n===0&&["open","approved"].includes(order.status)?order.appointment_state:undefined,
+      visitState:order.planned_service&&n===0&&["open","approved"].includes(order.status)?(order.planned_confirmed_at?order.appointment_state:"unconfirmed"):undefined,
       orderNumber:order.order_number,
       appointmentTime:dateText(when,lang,"time"),
       visitType:order.visit_type,

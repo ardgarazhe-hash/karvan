@@ -58,7 +58,8 @@ export default function TechnicianWorkOrders({ lang, name, target, onTargetDone,
     ]);
     const failed = w.error || i.error;
     if (failed) setError(failed.message);
-    const list = (w.data || []) as unknown as Order[];
+    // A planned service is the technician's job only once the client has confirmed the appointment.
+    const list = ((w.data || []) as unknown as Order[]).filter(o => !(o.planned_service && o.status === 'approved' && o.appointment_state !== 'confirmed'));
     setOrders(list); setChecks((i.data || []) as unknown as Check[]);
     return list;
   }, []);

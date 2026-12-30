@@ -99,7 +99,8 @@ export const fuelText = from({ diesel: ['Naftë', 'Diesel'], petrol: ['Benzinë'
 export const levelText = from({ normal: ['Normale', 'Normal'], hard: ['E shpeshtë', 'Frequent'], severe: ['Shumë e shpeshtë', 'Very frequent'], custom: ['Vlera ime', 'My own value'] });
 export const conditions = ['short_trips', 'dust', 'idling'] as const;
 export const conditionText = from({ short_trips: ['Rrugë të shkurtra, nën 10 km', 'Short trips, under 10 km'], dust: ['Rrugë të pashtruara ose me pluhur', 'Unpaved or dusty roads'], idling: ['Motori punon gjatë në vend, ose tërheq rimorkio', 'Long idling, or towing a trailer'] });
-export const visitText = from({ proposed: ['Pret konfirmimin e klientit', 'Waiting for the client to confirm'], confirmed: ['E konfirmuar nga klienti', 'Confirmed by the client'], change: ['Klienti kërkoi kohë tjetër', 'The client asked for another time'] });
+export const priorityText = from({ urgent: ['Urgjente', 'Urgent'], normal: ['Normale', 'Normal'], later: ['Mund të presë', 'Can wait'] });
+export const visitText = from({ unconfirmed: ['Pret konfirmimin tuaj', 'Waiting for your confirmation'], proposed: ['Pret konfirmimin e klientit', 'Waiting for the client to confirm'], confirmed: ['E konfirmuar nga klienti', 'Confirmed by the client'], change: ['Klienti kërkoi kohë tjetër', 'The client asked for another time'] });
 export const roleText = from({ owner: ['Pronar', 'Owner'], admin: ['Administrator', 'Administrator'], technician: ['Teknik', 'Technician'], viewer: ['Shikues', 'Viewer'], client: ['Klient', 'Client'] });
 
 // Messages from the app and from database triggers.
@@ -209,6 +210,9 @@ const messages: Pair[] = [
   ['Shkruani emrin ose numrin e pjesës.', 'Enter the name or number of the part.'],
   ['Kjo punë nuk ju është caktuar juve.', 'This job is not assigned to you.'],
   ['Pjesa nuk u gjet.', 'Part not found.'],
+  ['Zgjidhni përparësinë.', 'Choose a priority.'],
+  ['Servisi i planifikuar duhet konfirmuar më parë, edhe nga klienti.', 'Confirm the planned service with the client first.'],
+  ['Ky servis i planifikuar ka ndryshuar. Rifreskoni listën.', 'This planned service has changed. Refresh the list.'],
   ['Konfirmoni më parë pjesët e kërkuara, te Pjesët → Kërkesat.', 'Confirm the requested parts first.'],
   ['Tekniku ka kërkuar një pjesë për të cilën nuk është vendosur ende. Konfirmojeni ose hiqeni më parë.', 'The technician asked for a part that is not decided yet. Confirm it or remove it first.'],
   ['Kjo punë nuk mund të fillojë ende: pjesët e saj nuk janë në magazinë.', 'This job cannot start yet: its parts are not in storage.'],

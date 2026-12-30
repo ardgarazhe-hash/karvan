@@ -1,14 +1,14 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { dateText, sayError, useLang, visitText } from '@/lib/language';
 import { localTime } from './PartsPause';
 import ServiceLink from './ServiceLink';
 
-export type Visit = { planned_service: boolean; appointment_state: string | null; appointment_sent_at: string | null; appointment_wish: string | null; appointment_note: string | null; client_confirmed_at: string | null };
-type Props = { order: Visit & { id: string; vehicle_id: string; status: string; appointment_at: string | null }; onChanged: () => void };
+export type Visit = { planned_service: boolean; planned_confirmed_at: string | null; appointment_state: string | null; appointment_sent_at: string | null; appointment_wish: string | null; appointment_note: string | null; client_confirmed_at: string | null };
+type Props = { order: Visit & { id: string; vehicle_id: string; status: string; appointment_at: string | null; assigned_to: string | null }; onChanged: () => void };
 
-/** The client's appointment for a planned service: proposed, confirmed, or another time asked for. */
+/** The appointment of a planned service. The admin confirms the date and the technician first; then the client: proposed, confirmed, or another time asked for. */
 export default function ServiceVisit({ order, onChanged }: Props) {
   const [lang] = useLang();
   const sq = lang === 'sq';
@@ -16,6 +16,15 @@ export default function ServiceVisit({ order, onChanged }: Props) {
   const [at, setAt] = useState(localTime(order.appointment_at));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const fresh = order.planned_service && order.status === 'open' && !order.planned_confirmed_at;
+  const [technicians, setTechnicians] = useState<{ id: string; full_name: string }[]>([]);
+  const [technician, setTechnician] = useState(order.assigned_to || '');
+  useEffect(() => {
+    if (!fresh) return;
+    let alive = true;
+    void supabase!.from('profiles').select('id,full_name').eq('role', 'technician').eq('active', true).order('full_name').then(({ data, error }) => { if (!alive) return; if (error) setMsg(error.message); else setTechnicians(data || []); });
+    return () => { alive = false; };
+  }, [fresh]);
   if (!order.planned_service || !['open', 'approved'].includes(order.status)) return null;
 
   const set = async (when: string, confirmed: boolean) => {
@@ -26,6 +35,21 @@ export default function ServiceVisit({ order, onChanged }: Props) {
   };
   const past = !!order.appointment_at && new Date(order.appointment_at) < new Date();
   const when = (x: string) => dateText(new Date(x), lang, 'dateTime');
+
+  const accept = async () => {
+    setBusy(true); setMsg('');
+    const { error } = await supabase!.rpc('confirm_planned_service', { p_order: order.id, p_at: new Date(at).toISOString(), p_technician: technicians.some(t => t.id === technician) ? technician : null });
+    setBusy(false);
+    if (error) setMsg(error.message); else onChanged();
+  };
+  if (fresh) return <section className="parts-panel visit-panel on">
+    <div className="parts-head"><div><h3>{sq ? 'Servis i planifikuar: konfirmoni më parë' : 'Planned service: confirm it first'}</h3>
+      <p>{sq ? 'Kontrolloni datën dhe teknikun. Pastaj i dërgoni klientit takimin. Tekniku e merr punën vetëm pasi ta konfirmojë edhe klienti.' : 'Check the date and the technician. Then you send the appointment to the client. The technician gets the job only after the client has confirmed too.'}</p></div></div>
+    <div className="form-grid"><label>{sq ? 'Data dhe ora' : 'Date and time'}<input type="datetime-local" min={localTime(new Date().toISOString())} value={at} onChange={e => setAt(e.target.value)} /></label>
+      <label>{sq ? 'Tekniku' : 'Technician'}<select value={technicians.some(t => t.id === technician) ? technician : ''} onChange={e => setTechnician(e.target.value)}><option value="">{sq ? 'Caktohet më vonë' : 'Choose later'}</option>{technicians.map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}</select></label></div>
+    <div className="parts-actions"><button type="button" className="primary-btn" disabled={busy || !at} onClick={() => void accept()}>{sq ? 'Konfirmo servisin' : 'Confirm the service'}</button></div>
+    {msg && <p role="alert">{sayError(msg, lang)}</p>}
+  </section>;
 
   return <section className={`parts-panel visit-panel ${order.appointment_state === 'confirmed' ? '' : 'on'}`}>
     <div className="parts-head"><div>

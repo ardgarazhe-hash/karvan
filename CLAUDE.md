@@ -109,7 +109,7 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/ClosingPanel.tsx` | Final check: shows what closing a job will change |
 | `components/VehicleStage.tsx` | Vehicle status badge and panel, with "Handed over" |
 | `components/TopNav.tsx` | Main menu: a bar at the top, at the bottom on phones. The app has no sidebar |
-| `components/Bell.tsx`, `lib/tasks.ts` | Notifications: the next step of every job, with sound. Each one opens the exact panel through `Target` |
+| `components/Bell.tsx`, `lib/tasks.ts` | Notifications: the next step of every job, with sound, in two windows: next steps, and planned (`isPlanned`: plans, planned services and visits). Each one opens the exact panel through `Target` |
 | `components/PartsPause.tsx` | Pause for parts and the second visit |
 | `components/WorkshopBoard.tsx` | Dashboard board: where every vehicle is, and which ones wait for the admin |
 | `components/Logo.tsx`, `app/icon.svg` | KARVAN logo and browser icon |
@@ -120,13 +120,14 @@ Next.js 15 (App Router), React 19, TypeScript and Supabase (login, database, fil
 | `components/PlanSummary.tsx` | The plan in a few lines on the vehicle card. The plan (`MaintenancePlans`) and the usage form are pages of their own; saving a plan closes it and goes back to where it was opened |
 | `components/UsagePlan.tsx` | The usage form of a vehicle: km per month from the daily use, and the maintenance plan made from it |
 | `components/VehicleParts.tsx` | Vehicle card: the parts, separately for each job |
-| `components/ServiceVisit.tsx`, `components/ServiceLink.tsx` | Client's appointment for a planned service, and the message with the private link |
+| `components/ServiceVisit.tsx`, `components/ServiceLink.tsx` | The admin's confirmation of a planned service, the client's appointment for a planned service, and the message with the private link |
 | `app/plan/[token]/page.tsx` | Client's maintenance plan: approves the costs and confirms the appointment, without an account |
 | `components/JobChecklist.tsx` | Checklist of a job: done, not needed or problem, with notes |
 | `components/ChecklistEditor.tsx` | The admin adds or removes inspection points |
 | `components/Stock.tsx`, `lib/stock.ts` | Parts: requests, to order, incoming, in storage and history |
 | `components/PartRequests.tsx` | Parts asked for by an inspection: the admin confirms price and availability before the quote |
 | `components/JobParts.tsx` | Parts of one job and whether they are in stock |
+| `components/PartPicker.tsx` | Asking for a part in an inspection or a job: searches storage while typing, or makes a new request, with quantity and priority |
 | `components/CodeScanner.tsx` | Reads barcodes with the camera (`@zxing/browser`; needs https) |
 | `components/Technicians.tsx` | Technicians: current jobs, progress and printable report. It replaced the Drivers page; the `drivers` table stays in the database |
 | `components/Module.tsx` | Shared lists: service history, diagnostics, expenses, reports, settings |
@@ -217,7 +218,7 @@ A client gets one quote for each visit, never separate quotes for the same work.
 3. The client approves the prices once, for 12 months, through a private link (`service_approvals`), or by phone. A new owner needs a new approval.
 4. 10 days before a service is due, the database creates one work order with every service that may already be done on that day, and proposes an appointment (9, 11, 13 or 15 o'clock, not on Sundays). Km become a date through the km per month: set by the admin, measured, or a usual value.
    Services are grouped into as few visits as possible (`service_windows`): one may be done earlier, never later (only a Sunday moves to Monday). How much earlier is `service_programs.group_days` (30, 60 or 90), and at most a quarter of its interval, or 30 days. Vehicles of the same client share the day; each keeps its own work order. `service_timeline` works out the next 12 months with the same rules and saves nothing.
-5. Within the approved price the order goes straight to the technician. Otherwise it waits for the client.
+5. The admin confirms the date and the technician first (`confirm_planned_service`, `work_orders.planned_confirmed_at`). Before that the client sees no appointment. Then the client gets the message. The order goes to the technician only when the client has confirmed the appointment and the price is approved (`approve_planned_orders`); it is a service job, never an inspection.
 6. The client confirms or asks for another time. `appointment_state` is `proposed`, `confirmed` or `change`. The admin answers with `set_service_appointment`.
 7. Closing the job sets the next due date of every service in it (`work_order_plans`). A cancelled one is proposed again after 30 days.
 
@@ -257,7 +258,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 - Some tables have more than one link to `vehicles`, so name the relationship when joining, for example `vehicles!work_orders_vehicle_id_fkey(registration)`. Vehicles have two links to `customers`: use `customers!vehicles_customer_id_fkey(name)`. Otherwise the query fails.
 - Always check `error` after a Supabase call and show it to the user with `sayError`.
 - Load lists that keep growing with `allRows` and `counted`, ordered by a unique column last. A plain `select` stops at 1000 rows without an error.
-- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql`, `030_wait_for_parts.sql`, `031_payments.sql`, `032_client_space.sql`, `033_technician_hand_over.sql`, `034_grouped_visits.sql`, `035_errors_and_backup.sql` and `036_first_trial_fixes.sql` must be run in Supabase before this version of the app is used.
+- `014_service_workflow.sql` then `015_closing_and_handover.sql` then `016_parts_pause.sql`, `017_checklists.sql`, `018_parts_stock.sql`, `019_vehicle_scan_and_driver_reports.sql`, `020_vehicle_color.sql`, `021_service_plans.sql`, `022_staff_accounts.sql`, `023_client_history.sql`, `024_usage_plans.sql`, `025_quote_phases.sql`, `026_inspection_rules.sql`, `027_visit_technician.sql`, `028_part_requests.sql`, `029_parts_during_repair.sql`, `030_wait_for_parts.sql`, `031_payments.sql`, `032_client_space.sql`, `033_technician_hand_over.sql`, `034_grouped_visits.sql`, `035_errors_and_backup.sql`, `036_first_trial_fixes.sql` and `037_confirm_planned_and_parts.sql` must be run in Supabase before this version of the app is used.
 - Signed-out visitors may only call `get_quote`, `respond_quote`, `respond_visit`, `respond_quote_addition`, `get_report_vehicle`, `submit_driver_report` (at most 5 reports per vehicle per hour), `get_invite`, `link_opened`, `report_app_error`, and with the client's plan link `get_service_plan`, `get_plan_timeline`, `respond_service_plan` and `respond_appointment`. Don't give them access to tables.
 - Known gap: the live database has `current_customer_id()`, `vehicles.usage_category` and `profiles.customer_id`, but no file in `supabase/` creates them.
 
@@ -267,7 +268,7 @@ The database enforces these rules with triggers. Don't work around them in the i
 
 - Stock changes only through `receive_part`, `count_stock` and closing a job; each change is a row in `stock_movements`. Never write `parts.quantity` directly.
 - `job_parts` is separate from the quote lines (`work_order_items`), so stock work never changes a quote. Technicians never see purchase prices.
-- Technicians ask for parts, and take back a request that is not confirmed, only through `request_inspection_part`, `withdraw_inspection_part`, `request_job_part` and `withdraw_job_part`. A name or a number is enough.
+- Technicians ask for parts, and take back a request that is not confirmed, only through `request_inspection_part`, `withdraw_inspection_part`, `change_inspection_part`, `request_job_part` and `withdraw_job_part`. They choose a part in storage (`search_parts`, without prices) or make a new request; a name or a number is enough. Each request has a `priority` (`urgent`, `normal`, `later`), and keeps it and its part when the inspection becomes a job.
 - Part numbers are compared with `part_key()` / `partKey()`: spaces, dots and dashes don't matter.
 
 ### App faults

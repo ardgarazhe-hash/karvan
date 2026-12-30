@@ -293,7 +293,7 @@ html.day .start-job{border:1px solid #cf9f68;background:#f1ebe4}html.day .job-ve
 html.day .need-row{border-top:1px solid #dfdbd3}
 html.day .need-row small{color:#515458}html.day .delivery-date small{color:#515458}html.day .part-counts div{border:1px solid #dfdbd3;background:#fefefe}html.day .part-counts dt{color:#515458}html.day .part-codes code{border:1px solid #c7c0b2;background:#fefefe}
 html.day .stock-box{border:1px solid #dfdbd3}
-html.day .movements li>b{color:#296644}html.day .movements li>b.minus{color:#ab311c}html.day .movements small{color:#515458}html.day .job-parts small{color:#515458}html.day .part-add input{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .scan-gate>svg{color:#7a5224}
+html.day .movements li>b{color:#296644}html.day .movements li>b.minus{color:#ab311c}html.day .movements small{color:#515458}html.day .job-parts small{color:#515458}html.day .scan-gate>svg{color:#7a5224}
 html.day .scan-state{color:#414346}html.day .driver-report-list li{border:1px solid #dfdbd3;border-left:3px solid #cf9f68;background:#fefefe}html.day .driver-report-list li.handled{border-left-color:#c7c0b2}html.day .driver-report-list small{color:#515458}html.day .driver-report-list a{color:#7a5224}html.day .report-actions select{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}html.day .driver-form fieldset{border:0}
 html.day .drive-choice button{border:1px solid #c7c0b2;background:#fefefe;color:#292826}html.day .drive-choice .yes[aria-pressed=true]{background:#c5f2dd;border-color:#8cd9b4}html.day .drive-choice .no[aria-pressed=true]{background:#a8433a;border-color:#d0675d}html.day .staff-link a{color:#7a5224}
 html.day .vehicle-open b{color:#292826}html.day .plan-head h2 small{color:var(--muted)}
@@ -328,5 +328,12 @@ html.day .besa-open{border:1px solid #c08d5870;background:#fefefe;color:#775322}
 html.day .besa-open.on-scene{box-shadow:0 0 34px #e2a85a66}
 html.day .plan-line{border:0;background:none;color:inherit}html.day .plan-line small{color:var(--muted)}html.day .plan-line span{color:#3c3e41}html.day .plan-line em{color:#805019}html.day .plan-line span.plan-error{color:#b32414}
 html.day .plan-line:focus-visible{outline:2px solid #e0b586}html.day .plan-row.open{border-color:#cf9f68}
-html.day .plan-edit{border-top:1px solid #dfdbd3}html.day .plan-title{color:#3c3e41}html.day .plan-facts dt{color:#515458}html.day .plan-facts small{color:#515458}html.day .vehicle-job li small{color:#515458}
+html.day .plan-edit{border-top:1px solid #dfdbd3}html.day .plan-title{color:#3c3e41}html.day .plan-facts dt{color:#515458}html.day .plan-facts small{color:#515458}html.day .vehicle-job li small{color:#515458}html.day .part-picker label,html.day .part-priority{color:#3c3e41}
+html.day .part-picker input,html.day .needed-list input,html.day .needed-list select{border:1px solid #c7c0b2;background:#f3f2ef;color:#292826}
+html.day .part-results{border:1px solid #c7c0b2;background:#fefefe}html.day .part-results p{color:#515458}
+html.day .part-results button,html.day .part-chosen{border:1px solid #c7c0b2;background:#f8f7f5;color:#343330}
+html.day .part-results button:hover,html.day .part-results button:focus-visible{border-color:#cf9f68}html.day .part-chosen{border-color:#cf9f68;background:#f1ebe4}html.day .part-picker small,html.day .needed-list small{color:#515458}
+html.day .needed-list li{border:1px solid #dfdbd3;border-left:4px solid #c7c0b2}html.day .needed-list li.urgent{border-left-color:#c8574b}html.day .needed-list li.normal{border-left-color:#8adbb4}
+html.day .notification-tabs{border-bottom:1px solid #dfdbd3}html.day .notification-tabs button{border:0;background:none;color:#37383b}
+html.day .notification-tabs button[aria-pressed="true"]{background:#cf9f6826;color:#815013}html.day .notification-tabs b{background:#eeece7;color:#37383b}html.day .notification-tabs b.new{background:#c8493c;color:#fff}
 

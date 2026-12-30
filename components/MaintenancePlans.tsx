@@ -16,7 +16,7 @@ type Option = { code: string; name: string; name_en: string | null; parts_price:
 type Level = 'normal' | 'hard' | 'severe';
 type Program = { vehicle_id: string; status: 'review' | 'active' | 'paused'; technician_id: string | null; km_per_month: number | null; started_at: string; last_error: string | null; group_days: number };
 type Approval = { id: string; vehicle_id: string; status: string; client_name: string | null; client_note: string | null; responded_at: string | null; valid_until: string | null; recorded_by: string | null };
-type Visit = { id: string; vehicle_id: string; appointment_at: string; appointment_state: string | null };
+type Visit = { id: string; vehicle_id: string; appointment_at: string; appointment_state: string | null; planned_confirmed_at: string | null };
 type Template = { id: string; code: string; name: string; name_en: string | null; make: string | null; model: string | null; fuels: string[] | null; interval_km: number | null; interval_months: number | null; hard_km: number | null; hard_months: number | null; severe_km: number | null; severe_months: number | null; parts_price: number; labour_price: number; active: boolean };
 /** One editable service, of a vehicle or of the standard list. Numbers stay text while typing. */
 type Row = { id: string; name: string; name_en: string; km: string; months: string; lastKm: string; lastAt: string; parts: string; labour: string; active: boolean; expected?: string | null; make: string; model: string; fuels: string[] | null; code?: string; frequency: string; hardKm: string; hardMonths: string; severeKm: string; severeMonths: string };
@@ -106,7 +106,7 @@ export default function MaintenancePlans({ toolbar, vehicles, lang, target, onTa
     const [p, m, a, w, t, h] = await Promise.all([
       allRows(() => supabase!.from('service_programs').select('*', counted).order('vehicle_id')), allRows(() => supabase!.from('maintenance_plans').select('*', counted).order('name').order('id')),
       allRows(() => supabase!.from('service_approvals').select('id,vehicle_id,status,client_name,client_note,responded_at,valid_until,recorded_by', counted).neq('status', 'replaced').order('created_at', { ascending: false }).order('id')),
-      supabase!.from('work_orders').select('id,vehicle_id,appointment_at,appointment_state').eq('planned_service', true).in('status', ['open', 'approved', 'in_progress', 'waiting_parts']),
+      supabase!.from('work_orders').select('id,vehicle_id,appointment_at,appointment_state,planned_confirmed_at').eq('planned_service', true).in('status', ['open', 'approved', 'in_progress', 'waiting_parts']),
       supabase!.from('profiles').select('id,full_name').eq('role', 'technician').eq('active', true).order('full_name'),
       allRows(() => supabase!.from('maintenance_events').select('id,vehicle_id,title,next_due', counted).not('next_due', 'is', null).order('next_due').order('id'))
     ]);
@@ -256,15 +256,15 @@ export default function MaintenancePlans({ toolbar, vehicles, lang, target, onTa
           {dirty && <p className="muted">{sq ? 'Ruani planin për të parë kalendarin e ri.' : 'Save the plan to see the new timeline.'}</p>}
           {summary}{timeline ? <ServiceTimeline visits={timeline.visits.map(v => ({ ...v, customer: null }))} onOpenOrder={openOrder} /> : <p className="muted">{sq ? 'Duke ngarkuar...' : 'Loading...'}</p>}</section>}
         {p.status !== 'review' && <section className="order-section plan-approval"><strong>{sq ? 'Miratimi i klientit' : 'Client approval'}</strong>
-          <p>{agreed(openId) ? <>{sq ? 'Shpenzimet janë të miratuara deri më' : 'Costs are approved until'} <b>{dateText(day(a!.valid_until!), lang)}</b>{a!.recorded_by ? (sq ? ' (me telefon)' : ' (by phone)') : a!.client_name && ` · ${a!.client_name}`}. {sq ? 'Servisi i radhës shkon drejt te tekniku. Një çmim më i lartë kërkon miratim të ri.' : 'The next service goes straight to the technician. A higher price needs a new approval.'}</>
+          <p>{agreed(openId) ? <>{sq ? 'Shpenzimet janë të miratuara deri më' : 'Costs are approved until'} <b>{dateText(day(a!.valid_until!), lang)}</b>{a!.recorded_by ? (sq ? ' (me telefon)' : ' (by phone)') : a!.client_name && ` · ${a!.client_name}`}. {sq ? 'Servisi i radhës shkon te tekniku pasi ta konfirmoni ju dhe klienti. Një çmim më i lartë kërkon miratim të ri.' : 'The next service goes to the technician once you and the client have confirmed it. A higher price needs a new approval.'}</>
             : a?.status === 'sent' ? (sq ? 'Lidhja u përgatit. Klienti ende nuk është përgjigjur.' : 'The link was prepared. The client has not answered yet.')
             : a?.status === 'declined' ? (sq ? 'Klienti nuk e miratoi planin. Çdo servis do të kërkojë miratim më vete.' : 'The client did not approve the plan. Each service will need its own approval.')
             : (sq ? 'Klienti i miraton shpenzimet një herë, për 12 muaj.' : 'The client approves the costs once, for 12 months.')}{a?.client_note && <><br />“{a.client_note}”</>}</p>
           {dirty ? <p className="muted">{sq ? 'Ruani planin para se ta dërgoni.' : 'Save the plan before sending it.'}</p> : <>
-            <ServiceLink key={openId} vehicleId={openId} visit={visit?.appointment_state === 'proposed' ? visit.appointment_at : null} primary={!agreed(openId)} onSent={() => { void load(); onChanged?.(); }} />
+            <ServiceLink key={openId} vehicleId={openId} visit={visit?.planned_confirmed_at && visit.appointment_state === 'proposed' ? visit.appointment_at : null} primary={!agreed(openId)} onSent={() => { void load(); onChanged?.(); }} />
             {!agreed(openId) && <button type="button" className="secondary-btn" disabled={busy} onClick={() => { if (confirm(sq ? 'Klienti i ka miratuar shpenzimet e planit me telefon ose mesazh?' : 'Has the client approved the plan’s costs by phone or message?')) void act(() => supabase!.rpc('approve_service_plan', { p_vehicle: openId }), sq ? 'Miratimi u regjistrua.' : 'Approval recorded.'); }}>{sq ? 'Miratuar me telefon' : 'Approved by phone'}</button>}</>}
         </section>}
-        {visit && <section className="order-section"><strong>{sq ? 'Takimi i radhës' : 'Next appointment'}</strong><p>{dateText(new Date(visit.appointment_at), lang, 'dateTime')} · {visitText(visit.appointment_state, lang)}</p>
+        {visit && <section className="order-section"><strong>{sq ? 'Takimi i radhës' : 'Next appointment'}</strong><p>{dateText(new Date(visit.appointment_at), lang, 'dateTime')} · {visitText(visit.planned_confirmed_at ? visit.appointment_state : 'unconfirmed', lang)}</p>
           {onOpen && <button type="button" className="secondary-btn" onClick={() => onOpen({ kind: 'order', id: visit.id, focus: '.visit-panel' })}>{sq ? 'Hap urdhrin' : 'Open order'}</button>}</section>}
       </>}
     </div>;

@@ -105,11 +105,11 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   const [planId, setPlanId] = useState('');
   const [showForm, setShowForm] = useState(false);
   // The client accepted, but the technician was not available: only the technician is missing.
-  const accepted = (o: Order) => o.status === 'open' && quoted(o) && !!o.client_confirmed_at && !['client', 'declined', 'quote', 'payment'].includes(o.vehicles?.stage || '');
+  const accepted = (o: Order) => o.status === 'open' && quoted(o) && !!o.client_confirmed_at && (!o.planned_service || (!!o.planned_confirmed_at && o.appointment_state === 'confirmed')) && !['client', 'declined', 'quote', 'payment'].includes(o.vehicles?.stage || '');
   const road = (o: Order) => o.status === 'completed' ? (o.handed_over_at || !o.ready_at ? '' : 'ready') : o.status === 'cancelled' ? ''
     : o.technician_submitted_at ? 'final_check'
     : o.status === 'open' && ['client', 'declined', 'payment'].includes(o.vehicles?.stage || '') ? o.vehicles!.stage
-    : o.parts_waiting_since || o.parts_missing || o.status === 'waiting_parts' ? 'parts' : accepted(o) ? 'repair' : o.status === 'open' ? (o.planned_service && !o.client_confirmed_at && o.appointment_sent_at ? 'client' : 'quote')
+    : o.parts_waiting_since || o.parts_missing || o.status === 'waiting_parts' ? 'parts' : accepted(o) ? 'repair' : o.status === 'open' ? (o.planned_service && o.appointment_sent_at && (o.appointment_state === 'proposed' || (!o.client_confirmed_at && o.appointment_state !== 'change')) ? 'client' : 'quote')
     : o.second_visit_at && new Date(o.second_visit_at) > new Date() ? 'visit' : o.visit_type === 'diagnosis' && !quoted(o) ? 'inspection' : 'repair';
   const group = (o: Order): Group => {
     const r = road(o);
@@ -165,7 +165,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
 
     const [workResult, techResult] = await Promise.all([
       allRows(() => supabase!.from('work_orders')
-        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_missing,parts_note,second_visit_at,planned_service,appointment_state,appointment_sent_at,appointment_wish,appointment_note,client_confirmed_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)', counted)
+        .select('id,order_number,title,complaint,resolution,status,assigned_to,source_inspection_id,priority,appointment_at,visit_type,duration_minutes,procedure_instructions,checklist,odometer_in,odometer_out,labour_cost,parts_cost,vehicle_id,parent_order_id,maintenance_plan_id,ready_at,handed_over_at,cancel_reason,parts_waiting_since,parts_missing,parts_note,second_visit_at,planned_service,planned_confirmed_at,appointment_state,appointment_sent_at,appointment_wish,appointment_note,client_confirmed_at,evaluation,remaining_codes,technician_name,technician_notes,technician_submitted_at,vehicles!work_orders_vehicle_id_fkey(registration,make,model,stage)', counted)
         .order('created_at', { ascending: false }).order('id')),
       supabase.from('profiles')
         .select('id,full_name')
@@ -369,6 +369,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
   };
 
   const statusLabel = (order: Order) => {
+    if (order.planned_service && order.status === 'open' && !order.planned_confirmed_at) return sq ? 'I planifikuar' : 'Planned';
     if ((order.parts_waiting_since || order.parts_missing) && order.status !== 'waiting_parts') return sq ? 'Në pritje të pjesëve' : 'Waiting for parts';
     if (road(order) === 'payment') return stageText('payment', lang);
     if (road(order) === 'visit') return sq ? 'Vizita e dytë' : 'Second visit';
@@ -537,7 +538,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
               </> : <p><strong>{sq ? 'Statusi:' : 'Status:'}</strong> {statusLabel(selected)}</p>}
               {selected.ready_at && !selected.handed_over_at && selected.vehicles?.stage === 'ready' &&
                 <button type="button" className="secondary-btn hand-over" disabled={saving} onClick={() => void handOver(selected)}>{sq ? 'Automjeti u dorëzua' : 'Vehicle handed over'}</button>}
-              <ServiceVisit key={`visit-${selected.id}-${selected.appointment_at}-${selected.appointment_state}`} order={selected} onChanged={() => void refreshSelected()} />
+              <ServiceVisit key={`visit-${selected.id}-${selected.appointment_at}-${selected.appointment_state}-${selected.planned_confirmed_at}`} order={selected} onChanged={() => void refreshSelected()} />
               {selected.cancel_reason && <p><strong>{sq ? 'Arsyeja e anulimit:' : 'Cancellation reason:'}</strong> {selected.cancel_reason}</p>}
               {selected.technician_submitted_at && <dl className="order-section order-facts">
                 <div><dt>{sq ? 'Zgjidhja' : 'Resolution'}</dt><dd>{selected.resolution || '—'}</dd></div>
@@ -583,7 +584,7 @@ export default function WorkOrders({ lang, vehicles, target, onTargetDone, onCha
               {!selected.technician_submitted_at && <>
                 <JobFiles key={`files-${selected.id}`} order={selected} inspectionId={selected.source_inspection_id} editable={false} />
               </>}
-              {selected.status === 'open' && (
+              {selected.status === 'open' && !(selected.planned_service && !selected.planned_confirmed_at) && (
                 <div className="order-section assign-panel">
                   <strong>{quoted(selected) ? (sq ? 'Tekniku' : 'Technician') : (sq ? 'Caktimi dhe miratimi' : 'Assignment and approval')}</strong>
                   <label style={labelStyle}>

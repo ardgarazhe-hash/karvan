@@ -5,7 +5,7 @@ import { ArrowRight, Bell as BellIcon, Volume2, VolumeX, X } from 'lucide-react'
 import { chime, prepareChime, setSound, soundOn } from '@/lib/chime';
 import { dateText, say, useLang } from '@/lib/language';
 import type { Lang } from '@/lib/i18n';
-import type { Target, Task } from '@/lib/tasks';
+import { isPlanned, type Target, type Task } from '@/lib/tasks';
 
 const steps: Record<string, [sq: string, en: string]> = {
   assign: ['Caktoni teknikun për vizitën', 'Assign a technician to the visit'],
@@ -13,6 +13,8 @@ const steps: Record<string, [sq: string, en: string]> = {
   inspection: ['Inspektimi duhet plotësuar', 'The inspection needs to be completed'],
   quote: ['Vendosni çmimet dhe dërgoni ofertën', 'Enter the prices and send the quote'],
   confirm_parts: ['Tekniku kërkon pjesë: konfirmoni çmimin dhe disponueshmërinë', 'The technician needs parts: confirm price and availability'],
+  confirm_urgent: ['Tekniku kërkon pjesë urgjente: konfirmoni çmimin dhe disponueshmërinë', 'The technician needs urgent parts: confirm price and availability'],
+  plan_confirm: ['Servis i planifikuar: konfirmoni datën dhe teknikun', 'Planned service: confirm the date and the technician'],
   client: ['Në pritje të përgjigjes së klientit', 'Waiting for the client’s answer'],
   expired: ['Oferta skadoi: dërgoni një të re', 'The quote expired: send a new one'],
   declined: ['Klienti e refuzoi ofertën: vendosni si të vazhdohet', 'The client declined the quote: decide what to do'],
@@ -72,6 +74,8 @@ export default function Bell({ tasks, account, onOpen }: { tasks: Task[] | null;
   const [lang] = useLang();
   const sq = lang === 'sq';
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<'steps' | 'planned'>('steps');
+  const read = useRef(new Set<string>()); // the windows that were looked at while the list is open
   const [sound, setSoundState] = useState(true);
   const [seen, setSeen] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<Task | null>(null);
@@ -96,6 +100,10 @@ export default function Bell({ tasks, account, onOpen }: { tasks: Task[] | null;
     if (news.length) { setToast(news.find(t => t.mine) || news[0]); chime(); }
   }, [tasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const latest = useRef(tasks);
+  latest.current = tasks;
+  useEffect(() => { if (open) read.current.add(tab); }, [open, tab]);
+
   const unseen = (tasks || []).filter(t => seen[t.key] === false);
   const waiting = unseen.some(t => t.mine);
   useEffect(() => { if (!waiting) return; const timer = setInterval(chime, REMIND); return () => clearInterval(timer); }, [waiting]);
@@ -107,24 +115,30 @@ export default function Bell({ tasks, account, onOpen }: { tasks: Task[] | null;
     document.addEventListener('keydown', key); document.addEventListener('pointerdown', outside);
     return () => {
       document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', outside);
-      keep(Object.fromEntries(Object.keys(known.current || {}).map(k => [k, true]))); // the list has been read
+      const done = new Set((latest.current || []).filter(t => read.current.has(isPlanned(t) ? 'planned' : 'steps')).map(t => t.key));
+      keep(Object.fromEntries(Object.entries(known.current || {}).map(([k, v]) => [k, v || done.has(k)]))); // these have been read
+      read.current.clear();
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mine = (tasks || []).filter(t => t.mine), others = (tasks || []).filter(t => !t.mine);
-  const toggle = () => { setToast(null); setOpen(!open); };
+  const all = (tasks || []).filter(t => t.mine);
+  const rows = (tasks || []).filter(t => isPlanned(t) === (tab === 'planned')), mine = rows.filter(t => t.mine), others = rows.filter(t => !t.mine);
+  // Opens on the window that has something for this person.
+  const toggle = () => { setToast(null); if (!open) { const first = unseen.find(t => t.mine) || all[0]; setTab(first && isPlanned(first) && !unseen.some(t => t.mine && !isPlanned(t)) ? 'planned' : 'steps'); } setOpen(!open); };
   const go = (t: Task) => { keep({ ...known.current, [t.key]: true }); setOpen(false); setToast(null); onOpen(t.target); };
   const row = (t: Task) => <button type="button" key={t.key} className={`notification-row ${seen[t.key] === false ? 'new' : ''} ${t.mine ? 'mine' : ''}`} onClick={() => go(t)}>
     <b>{t.plate}</b><span>{text(t)}{extra(t) && <small>{extra(t)}</small>}</span><ArrowRight size={17} /></button>;
 
   return <div className="notification-wrap">
-    <button type="button" className={`bell ${unseen.length ? 'ringing' : ''} ${mine.length ? 'busy' : ''}`} aria-expanded={open} onClick={toggle}
-      aria-label={sq ? `Njoftimet: ${mine.length} presin veprimin tuaj, ${unseen.length} të reja` : `Notifications: ${mine.length} waiting for you, ${unseen.length} new`}>
-      <BellIcon size={22} />{mine.length > 0 && <span className="notification-count">{mine.length > 99 ? '99+' : mine.length}</span>}</button>
+    <button type="button" className={`bell ${unseen.length ? 'ringing' : ''} ${all.length ? 'busy' : ''}`} aria-expanded={open} onClick={toggle}
+      aria-label={sq ? `Njoftimet: ${all.length} presin veprimin tuaj, ${unseen.length} të reja` : `Notifications: ${all.length} waiting for you, ${unseen.length} new`}>
+      <BellIcon size={22} />{all.length > 0 && <span className="notification-count">{all.length > 99 ? '99+' : all.length}</span>}</button>
     {open && <div className="notification-menu">
-      <div className="notification-head"><b>{sq ? 'Hapat e radhës' : 'Next steps'}</b>
+      <div className="notification-head"><b>{sq ? 'Njoftimet' : 'Notifications'}</b>
         <button type="button" className="text-btn" aria-pressed={sound} onClick={() => { const on = !sound; setSound(on); setSoundState(on); if (on) chime(); }}>
           {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}{sound ? (sq ? 'Zëri aktiv' : 'Sound on') : (sq ? 'Pa zë' : 'Sound off')}</button></div>
+      <div className="notification-tabs" role="group" aria-label={sq ? 'Njoftimet' : 'Notifications'}>{(['steps', 'planned'] as const).map(k => { const own = all.filter(t => isPlanned(t) === (k === 'planned')); return <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>
+        {k === 'steps' ? (sq ? 'Hapat e radhës' : 'Next steps') : (sq ? 'Të planifikuara' : 'Planned')} <b className={own.some(t => seen[t.key] === false) ? 'new' : ''}>{own.length}</b></button>; })}</div>
       <div className="notification-list">
         <h4>{sq ? 'Radha juaj' : 'Your turn'} ({mine.length})</h4>
         {mine.length ? mine.map(row) : <p className="empty-note">{sq ? 'Asgjë nuk pret veprimin tuaj.' : 'Nothing is waiting for you.'}</p>}
